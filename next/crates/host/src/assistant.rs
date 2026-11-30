@@ -14,9 +14,9 @@ mod work;
 mod workspace;
 
 use crate::{
-    RequestContext, db, deals,
+    RequestContext, crm, db, deals,
     error::{ApiError, Result},
-    json_response,
+    json_response, search, verification,
 };
 use axum::response::Response;
 use intent::{Action, Intent, TransportPlan, TripDetails};
@@ -72,6 +72,8 @@ struct CompanyWork {
     deal_id: Option<Uuid>,
     #[serde(default)]
     deal_title: String,
+    #[serde(default)]
+    client: crm::LeadChange,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -436,7 +438,7 @@ async fn execute(c: &RequestContext<'_>) -> Result<Value> {
     thread.pending = pending;
     thread.receipt = matches!(
         result["state"].as_str(),
-        Some("question" | "created" | "deal_ready")
+        Some("question" | "created" | "deal_ready" | "client_saved")
     )
     .then(|| result.clone());
     if let Some(id) = input.chat_id {
@@ -499,7 +501,18 @@ async fn answer_pending(
             task::finish(c, draft).await
         }
         Some(Pending::Company { candidates, work }) => {
-            let query = short(intent.company.or(intent.inn), 160);
+            let mut work = *work;
+            let query = if matches!(work.action, Action::ClientSave) {
+                if intent.client_status.is_some() {
+                    work.client.status = intent.client_status;
+                }
+                if confirmed_call(intent.call_evidence.as_deref(), message) {
+                    work.client.called = Some(true);
+                }
+                client_query(intent.company.or(intent.inn), message)
+            } else {
+                short(intent.company.or(intent.inn), 160)
+            };
             if query.is_empty() {
                 let text = thread
                     .receipt
@@ -509,10 +522,13 @@ async fn answer_pending(
                 return Ok((
                     json!({"state":"question","field":"company","question":text,
                     "choices":thread.receipt.as_ref().map(|v|v["choices"].clone()).unwrap_or_else(||json!([]))}),
-                    Some(Pending::Company { candidates, work }),
+                    Some(Pending::Company {
+                        candidates,
+                        work: Box::new(work),
+                    }),
                 ));
             }
-            resolve(c, thread, &query, *work).await
+            resolve(c, thread, &query, work).await
         }
         Some(Pending::Route {
             origin,
@@ -583,14 +599,18 @@ async fn plan(
 ) -> Result<(Value, Option<Pending>)> {
     let scope = card.or(thread.company);
     let personal = intent.personal();
-    let company = short(
-        intent.company.or_else(|| {
-            matches!(intent.action, Action::Deal)
-                .then(|| intent.inn.clone())
-                .flatten()
-        }),
-        160,
-    );
+    let company = if matches!(intent.action, Action::ClientSave) {
+        client_query(intent.company.or_else(|| intent.inn.clone()), message)
+    } else {
+        short(
+            intent.company.or_else(|| {
+                matches!(intent.action, Action::Deal)
+                    .then(|| intent.inn.clone())
+                    .flatten()
+            }),
+            160,
+        )
+    };
     let mut work = CompanyWork {
         action: intent.action,
         request: message.into(),
@@ -599,9 +619,22 @@ async fn plan(
         transport: TransportPlan::default(),
         deal_id: None,
         deal_title: String::new(),
+        client: crm::LeadChange::default(),
     };
     match intent.action {
         Action::Task => work.task = Some(task::Draft::new(turn, None, intent.task, message)),
+        Action::ClientSave => {
+            work.client.status = intent.client_status;
+            work.client.called =
+                confirmed_call(intent.call_evidence.as_deref(), message).then_some(true);
+            if company.is_empty()
+                && scope.is_none()
+                && let Some(subject) = &thread.registry
+            {
+                let inn = subject.inn.clone();
+                return resolve(c, thread, &inn, work).await;
+            }
+        }
         Action::Deal => {
             work.deal_id = Some(turn);
             work.deal_title = short(intent.deal_title, 160);
@@ -752,7 +785,7 @@ fn greeting() -> Value {
          {"title":"Клиенты и почта","text":"Соберу историю клиента по этапам, звонкам и письмам со ссылками на источники."},
          {"title":"Моя переписка","text":"Найду письма по теме, отправителю или сроку и выделю договорённости и следующие действия."},
          {"title":"Задачи","text":"Создам задачу или напоминание, уточню недостающий срок и открою карточку."},
-         {"title":"Компании","text":"Найду организацию по ИНН в базе или во внешнем реестре."},
+         {"title":"Компании","text":"Найду организацию по ИНН и по поручению добавлю в вашу клиентскую базу."},
          {"title":"Маршруты и ставки","text":"Проверю VIP-калькулятор и вашу базу ставок, покажу карту и варианты перевозки."},
          {"title":"Перевозчики и погрузка","text":"Подберу варианты из базы и открою пример расстановки груза в PackOnTruck."},
          {"title":"Сводка и навигация","text":"Покажу дела по клиентам и задачам в пределах ваших прав, помогу открыть нужную вкладку."}],
@@ -785,6 +818,24 @@ fn short(s: Option<String>, limit: usize) -> String {
     s.unwrap_or_default().trim().chars().take(limit).collect()
 }
 
+fn client_query(named: Option<String>, message: &str) -> String {
+    if let Some(inn) = work::mention(message) {
+        return inn.to_owned();
+    }
+    let query = short(named, 160);
+    if !query.is_empty() && message.to_lowercase().contains(&query.to_lowercase()) {
+        query
+    } else {
+        String::new()
+    }
+}
+
+fn confirmed_call(evidence: Option<&str>, message: &str) -> bool {
+    evidence
+        .map(str::trim)
+        .is_some_and(|text| !text.is_empty() && message.contains(text))
+}
+
 async fn resolve(
     c: &RequestContext<'_>,
     thread: &mut Conversation,
@@ -804,6 +855,12 @@ async fn resolve(
     {
         return use_company(c, thread, db::id(row, "id")?, work).await;
     }
+    if choices.is_empty()
+        && matches!(work.action, Action::ClientSave)
+        && let Some(inn) = work::valid_inn(query.trim())
+    {
+        return save_client(c, thread, None, Some(inn), work.client).await;
+    }
     Ok(ask_company(work, choices))
 }
 
@@ -815,6 +872,8 @@ fn ask_company(work: CompanyWork, rows: Vec<Value>) -> (Value, Option<Pending>) 
     let text = if rows.is_empty() {
         if matches!(work.action, Action::Deal) {
             "Для какого клиента из вашей базы создать рейс?"
+        } else if matches!(work.action, Action::ClientSave) {
+            "Какую компанию добавить в клиентскую базу? Укажите её ИНН или название из поиска."
         } else {
             "Введите название или ИНН компании из вашей рабочей базы."
         }
@@ -839,6 +898,7 @@ async fn use_company(
     let company = context::company(c, id).await?;
     thread.focus_local(id, &company);
     match work.action {
+        Action::ClientSave => save_client(c, thread, Some(id), None, work.client).await,
         Action::Deal => {
             if company["is_client"] != true {
                 return Ok(ask_company(work, Vec::new()));
@@ -871,6 +931,57 @@ async fn use_company(
             None,
         )),
     }
+}
+
+async fn save_client(
+    c: &RequestContext<'_>,
+    thread: &mut Conversation,
+    company: Option<Uuid>,
+    inn: Option<&str>,
+    change: crm::LeadChange,
+) -> Result<(Value, Option<Pending>)> {
+    let verified = match (company, inn) {
+        (None, Some(inn)) => {
+            let card = verification::verify(c.host, inn, false).await?;
+            if card["inn"] != inn {
+                return Err(ApiError::invalid("Реестр вернул сведения по другому ИНН."));
+            }
+            Some(card)
+        }
+        _ => None,
+    };
+    let mut tx = db::transaction(&c.host.pool, Some(c.actor), false).await?;
+    let id = if let Some(id) = company {
+        id
+    } else {
+        let item = verified.ok_or_else(|| ApiError::invalid("Укажите ИНН организации."))?;
+        search::ingest_company(&mut tx, item, Some(c.actor.id), None)
+            .await?
+            .0
+    };
+    let card = crm::add_client(c, &mut tx, id, change).await?;
+    tx.commit().await?;
+    thread.focus_local(id, &card);
+    let status = card["lead_status"]
+        .as_str()
+        .and_then(crm::LeadStatus::parse)
+        .unwrap_or_default();
+    let name = card["name"].as_str().unwrap_or("Компания");
+    let text = format!(
+        "{} сейчас в вашей клиентской базе со статусом «{}».{}",
+        name,
+        status.label(),
+        if card["called"] == true {
+            " Звонок отмечен."
+        } else {
+            ""
+        }
+    );
+    Ok((
+        json!({"state":"client_saved","text":text,"company":{"id":id,"name":name,"inn":card["inn"]},
+        "actions":[{"kind":"company","id":id,"label":"Открыть карточку"},{"kind":"view","id":"clients","label":"Клиентская база"}]}),
+        None,
+    ))
 }
 
 fn ask_route(origin: &str, destination: &str, plan: TransportPlan) -> (Value, Option<Pending>) {

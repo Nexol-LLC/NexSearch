@@ -244,8 +244,116 @@ pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
     Ok(Some(json_response(result)))
 }
 pub(crate) async fn interactions(tx: &mut Tx, id: Uuid, limit: i64) -> Result<Vec<Value>> {
-    let rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT 'call:'||cr.id::text AS id,'call' AS kind,cr.called_at AS at,cr.result AS title,cr.description,e.first_name||' '||e.last_name AS actor,cr.contact_name AS contact,cr.phone FROM call_records cr JOIN employees e ON e.id=cr.employee_id WHERE cr.company_id=$1 UNION ALL SELECT 'event:'||a.id::text,a.kind,a.created_at,CASE a.kind WHEN 'company.contacts' THEN 'Обновлены контакты' WHEN 'company.transfer' THEN 'Передан клиент' WHEN 'company.note' THEN 'Заметка' WHEN 'client.stage' THEN 'Изменён этап' WHEN 'contact.create' THEN 'Добавлено контактное лицо' ELSE 'Изменения компании' END,COALESCE(a.details->>'description',a.details->>'title',a.details->>'after',''),COALESCE(e.first_name||' '||e.last_name,'Хост'),'','' FROM audit_events a LEFT JOIN employees e ON e.id=a.employee_id WHERE (a.entity_id=$1::text AND (a.kind LIKE 'lead.%' OR a.kind IN ('client.stage','company.contacts','company.transfer','company.note'))) OR (a.details->>'company_id'=$1::text AND a.kind IN ('task.create','task.update','contact.create'))) r ORDER BY at DESC,id DESC LIMIT $2").bind(id).bind(limit).fetch_all(&mut **tx).await?;
-    Ok(rows)
+    let rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(r) FROM (
+        SELECT 'call:'||cr.id::text AS id,'call' AS kind,cr.called_at AS at,cr.result AS title,
+          cr.description,e.first_name||' '||e.last_name AS actor,cr.contact_name AS contact,cr.phone,NULL::jsonb AS details
+        FROM call_records cr JOIN employees e ON e.id=cr.employee_id WHERE cr.company_id=$1
+        UNION ALL
+        SELECT 'event:'||a.id::text,a.kind,a.created_at,'','',COALESCE(e.first_name||' '||e.last_name,'Хост'),'','',a.details
+        FROM audit_events a LEFT JOIN employees e ON e.id=a.employee_id
+        WHERE (a.entity_id=$1::text AND (a.kind LIKE 'lead.%' OR a.kind IN
+          ('client.added','client.stage','company.contacts','company.transfer','company.note')))
+          OR (a.details->>'company_id'=$1::text AND a.kind IN ('task.create','task.update','contact.create'))
+        ) r ORDER BY at DESC,id DESC LIMIT $2").bind(id).bind(limit).fetch_all(&mut **tx).await?;
+    Ok(rows.into_iter().map(present_interaction).collect())
+}
+
+fn present_interaction(mut row: Value) -> Value {
+    let details = row
+        .as_object_mut()
+        .and_then(|value| value.remove("details"))
+        .unwrap_or_default();
+    let kind = row["kind"].as_str().unwrap_or_default();
+    if kind == "call" {
+        return row;
+    }
+    let field = |key: &str| details[key].as_str().unwrap_or_default();
+    let status_label = |value: &Value| {
+        value
+            .as_str()
+            .and_then(crm::LeadStatus::parse)
+            .map(crm::LeadStatus::label)
+    };
+    let mut description = Vec::new();
+    let title = match kind {
+        "client.added" => {
+            if let Some(status) = status_label(&details["status"]) {
+                description.push(format!("Статус «{status}»"));
+            }
+            "Добавлен в клиентскую базу"
+        }
+        kind if kind.starts_with("lead.") => {
+            let before = &details["before"];
+            let after = &details["after"];
+            let previous = status_label(&before["status"]);
+            let current = status_label(&after["status"]).or_else(|| {
+                kind.strip_prefix("lead.")
+                    .and_then(crm::LeadStatus::parse)
+                    .map(crm::LeadStatus::label)
+            });
+            if let Some(label) = current.filter(|_| current != previous) {
+                description.push(match previous {
+                    Some(previous) => format!("Статус «{previous}» → «{label}»"),
+                    None => format!("Статус «{label}»"),
+                });
+            }
+            if let Some(called) = after["called"]
+                .as_bool()
+                .filter(|_| before["called"] != after["called"])
+            {
+                description.push(
+                    if called {
+                        "Звонок отмечен"
+                    } else {
+                        "Отметка о звонке снята"
+                    }
+                    .into(),
+                );
+            }
+            if before["call_note"] != after["call_note"] && after["call_note"].is_string() {
+                description.push("Обновлено описание звонка".into());
+            }
+            "Обновлена работа с компанией"
+        }
+        "client.stage" => {
+            let stage = field("after");
+            description.push(format!(
+                "Этап «{}»",
+                if stage.is_empty() {
+                    "В работе"
+                } else {
+                    stage
+                }
+            ));
+            "Изменён этап"
+        }
+        "company.contacts" => "Обновлены контакты",
+        "company.transfer" => {
+            if !field("from_name").is_empty() && !field("to_name").is_empty() {
+                description.push(format!("{} → {}", field("from_name"), field("to_name")));
+            }
+            "Передан клиент"
+        }
+        "company.note" => "Заметка",
+        "contact.create" => {
+            if !field("name").is_empty() {
+                description.push(field("name").into());
+            }
+            "Добавлено контактное лицо"
+        }
+        "task.create" => "Создана задача",
+        "task.update" => "Обновлена задача",
+        _ => "Изменения компании",
+    };
+    for key in ["title", "description"] {
+        let value = field(key);
+        if !value.is_empty() {
+            description.push(value.into());
+        }
+    }
+    row["title"] = title.into();
+    row["description"] = description.join("\n").into();
+    row
 }
 
 pub(crate) async fn history_scope(c: &RequestContext<'_>, company: Uuid) -> Result<Tx> {

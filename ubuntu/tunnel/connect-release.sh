@@ -17,4 +17,4 @@ trap 'rm -rf -- "$private_dir"' EXIT
 "$python_bin" "$bundle_dir/envelope.py" --envelope "$bundle_dir/office-tunnel.signed.json" \
   --output "$private_dir"
 cp -- "$bundle_dir/frp_0.71.1_linux_amd64.tar.gz" "$private_dir/"
-bash "$private_dir/connect-office.sh"
+bash "$private_dir/connect-office.sh" "$@"

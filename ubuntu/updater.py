@@ -15,6 +15,19 @@ def audit(kind,details):
 def read_package(branch,name,destination):
  data=subprocess.check_output(['git','--git-dir',str(CACHE/'repo.git'),'show','refs/remotes/origin/'+branch+':.updates/'+name])
  destination.write_bytes(data);return hashlib.sha256(data).hexdigest()
+def fetch_updates(repo):
+ for attempt in range(1,3):
+  print(f'GitHub: загрузка обновлений, попытка {attempt} из 2',flush=True)
+  try:
+   run('git','-c','http.version=HTTP/1.1','-c','http.lowSpeedLimit=1024',
+       '-c','http.lowSpeedTime=45','--git-dir',str(repo),'fetch','--atomic',
+       '--depth=1','--no-tags','--progress','origin',
+       '+refs/heads/host:refs/remotes/origin/host',
+       '+refs/heads/employe:refs/remotes/origin/employe',stdout=subprocess.DEVNULL,timeout=420)
+   return
+  except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
+   if attempt==2:raise
+   time.sleep(3)
 def verified(archive,role):
  # Bootstrap verifier is installed by the operator and refreshed after a signed deployment.
  sys.path.insert(0,str(BASE/'control'))
@@ -154,7 +167,7 @@ def main():
    state['message']=state.get('host_deferred','Продолжаем переход на Rust при следующем автоматическом повторе');return
   repo=CACHE/'repo.git'
   if not repo.exists():run('git','init','--bare',str(repo));run('git','--git-dir',str(repo),'remote','add','origin','https://github.com/Nexol-LLC/NexSearch.git')
-  run('git','--git-dir',str(repo),'fetch','--depth=1','origin','+refs/heads/host:refs/remotes/origin/host','+refs/heads/employe:refs/remotes/origin/employe',stdout=subprocess.DEVNULL)
+  fetch_updates(repo)
   for role,name in [('EmployeeWindows','employee-windows.zip'),('EmployeeMac','employee-mac.zip')]:
    archive=CACHE/name
    try:digest=read_package('employe',name,archive)

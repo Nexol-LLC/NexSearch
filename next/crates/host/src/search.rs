@@ -370,6 +370,18 @@ pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
 }
 pub async fn ingest(
     host: &Host,
+    item: Value,
+    owner: Option<Uuid>,
+    job: Option<Uuid>,
+) -> Result<(Uuid, bool)> {
+    let mut tx = db::transaction(&host.pool, None, true).await?;
+    let result = ingest_company(&mut tx, item, owner, job).await?;
+    tx.commit().await?;
+    Ok(result)
+}
+
+pub(crate) async fn ingest_company(
+    tx: &mut db::Tx,
     mut item: Value,
     owner: Option<Uuid>,
     job: Option<Uuid>,
@@ -385,12 +397,11 @@ pub async fn ingest(
         .ok_or_else(|| ApiError::invalid("Некорректная компания"))?
         .remove("contact_overrides");
     item["timezone_utc_offset"] = json!(company_time::offset(&item));
-    let mut tx = db::transaction(&host.pool, None, true).await?;
     sqlx::query("SELECT pg_advisory_xact_lock(73142001)")
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     if let Some(job) = job {
-        let available:bool=sqlx::query_scalar("SELECT status='running' AND NOT stop_requested AND added<target FROM jobs WHERE id=$1 FOR UPDATE").bind(job).fetch_one(&mut *tx).await?;
+        let available:bool=sqlx::query_scalar("SELECT status='running' AND NOT stop_requested AND added<target FROM jobs WHERE id=$1 FOR UPDATE").bind(job).fetch_one(&mut **tx).await?;
         if !available {
             return Err(ApiError::conflict("Поиск остановлен или выполнен"));
         }
@@ -398,7 +409,7 @@ pub async fn ingest(
     let existing: Option<Value> =
         sqlx::query_scalar("SELECT to_jsonb(c) FROM companies c WHERE inn=$1 FOR UPDATE")
             .bind(&inn)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut **tx)
             .await?;
     let id = existing
         .as_ref()
@@ -428,19 +439,19 @@ pub async fn ingest(
             }
         }
         item = merged;
-        sqlx::query("UPDATE companies SET payload=$1,active_verified=true,verified_at=now(),updated_at=now() WHERE id=$2").bind(&item).bind(id).execute(&mut *tx).await?;
+        sqlx::query("UPDATE companies SET payload=$1,active_verified=true,verified_at=now(),updated_at=now() WHERE id=$2").bind(&item).bind(id).execute(&mut **tx).await?;
     } else {
-        sqlx::query("INSERT INTO companies(id,name,inn,payload,active_verified,verified_at) VALUES($1,$2,$3,$4,true,now())").bind(id).bind(db::text(&item,"name",2000,true)?).bind(&inn).bind(&item).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO companies(id,name,inn,payload,active_verified,verified_at) VALUES($1,$2,$3,$4,true,now())").bind(id).bind(db::text(&item,"name",2000,true)?).bind(&inn).bind(&item).execute(&mut **tx).await?;
     }
     sqlx::query(
         "INSERT INTO company_identities(identity,company_id) VALUES($1,$2) ON CONFLICT DO NOTHING",
     )
     .bind(format!("inn:{inn}"))
     .bind(id)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
     let assigned = if let Some(owner) = owner {
-        sqlx::query_scalar::<_,Uuid>("INSERT INTO employee_leads(company_id,employee_id,job_id) VALUES($1,$2,$3) ON CONFLICT(company_id) DO NOTHING RETURNING company_id").bind(id).bind(owner).bind(job).fetch_optional(&mut *tx).await?.is_some()
+        sqlx::query_scalar::<_,Uuid>("INSERT INTO employee_leads(company_id,employee_id,job_id) VALUES($1,$2,$3) ON CONFLICT(company_id) DO NOTHING RETURNING company_id").bind(id).bind(owner).bind(job).fetch_optional(&mut **tx).await?.is_some()
     } else {
         false
     };
@@ -449,10 +460,9 @@ pub async fn ingest(
             .bind(i32::from(assigned))
             .bind(i32::from(!assigned))
             .bind(job)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await?;
     }
-    tx.commit().await?;
     Ok((id, assigned))
 }
 async fn claim_cache(host: &Host, owner: Uuid, job: Uuid, criteria: &Criteria) -> Result<usize> {

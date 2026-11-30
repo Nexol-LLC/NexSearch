@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from network.updates import prepare
 
-def install_from_cache(program, cache, public, work):
+def install_from_cache(program, cache, public, work, options=()):
     archive = work / 'office-connect.zip'
     archive.write_bytes(subprocess.check_output([
         'git', '--git-dir', str(cache), 'show',
@@ -18,11 +18,13 @@ def install_from_cache(program, cache, public, work):
     installed = json.loads((program / 'package-info.json').read_text())
     if manifest['source_commit'] != installed['source_commit'] or manifest['version'] != installed['version']:
         raise RuntimeError('Пакет подключения не совпадает с установленной версией хоста. Дождитесь завершения nexsearch-update.service и повторите команду.')
-    subprocess.run(['bash', str(stage / 'connect-office.sh')], check=True)
+    subprocess.run(['bash', str(stage / 'connect-office.sh'), *options], check=True)
 
 if __name__ == '__main__':
     if sys.platform != 'linux' or os.geteuid() != 0:
         raise SystemExit('Запустите эту команду через sudo на офисном Ubuntu-хосте NexSearch')
+    if sys.argv[1:] not in ([], ['--replace-tunnel']):
+        raise SystemExit('Допустимый аргумент: --replace-tunnel')
     with tempfile.TemporaryDirectory(prefix='nexsearch-office-connect-', dir='/var/tmp') as temporary:
         install_from_cache(Path('/opt/nexsearch/current'), Path('/var/lib/nexsearch-updater/repo.git'),
-                           Path('/etc/nexsearch'), Path(temporary))
+                           Path('/etc/nexsearch'), Path(temporary), sys.argv[1:])

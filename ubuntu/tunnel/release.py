@@ -8,7 +8,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 from envelope import canonical, validate, b64
 
-def build(output, commit):
+def build(output, commit, offline_archive=None):
     payload = json.loads((ROOT / 'deployment/office-tunnel.enc.json').read_text())
     validate(payload)
     trust = json.loads((ROOT / 'network/client-trust.json').read_text())
@@ -19,9 +19,13 @@ def build(output, commit):
     release = json.loads((HERE / 'frp-release.json').read_text())
     version = release['version']
     archive_name = f'frp_{version}_linux_amd64.tar.gz'
-    with urllib.request.urlopen('https://github.com/fatedier/frp/releases/download/' +
-                                f'v{version}/{archive_name}', timeout=60) as response:
-        archive = response.read(64 * 1024 * 1024 + 1)
+    if offline_archive is None:
+        with urllib.request.urlopen('https://github.com/fatedier/frp/releases/download/' +
+                                    f'v{version}/{archive_name}', timeout=60) as response:
+            archive = response.read(64 * 1024 * 1024 + 1)
+    else:
+        with Path(offline_archive).open('rb') as response:
+            archive = response.read(64 * 1024 * 1024 + 1)
     if len(archive) > 64 * 1024 * 1024 or hashlib.sha256(archive).hexdigest() != release['linux_amd64']:
         raise ValueError('FRP download checksum mismatch')
     files = {'office-tunnel.signed.json': canonical(signed), archive_name: archive,

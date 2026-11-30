@@ -35,7 +35,8 @@ def service():
     config={'database_url':url,'host_id':trust['host_id'],'bind':bind,'tls_cert':str(cert),'tls_key':str(key),'secret_file':str(home/'host-secrets.enc'),'web_dir':str(ROOT/'network/web'),'pack_dir':str(ROOT/'pack'),'update_dir':str(home/'updates'),'source_access':os.environ.get('NEXSEARCH_CONTRACT_SOURCE_ACCESS')=='1'}
     file=home/'config.json';file.write_text(json.dumps(config),encoding='utf8')
     out=(home/'server.log').open('wb');env={**os.environ,'NEXSEARCH_HOST_CONFIG':str(file)}
-    process=subprocess.Popen([str(ROOT/'next/target/debug/nexsearch-host.exe')],env=env,stdout=out,stderr=out,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
+    binary=os.environ.get('NEXSEARCH_TEST_HOST_BIN',str(ROOT/'next/target/debug/nexsearch-host.exe'))
+    process=subprocess.Popen([binary],env=env,stdout=out,stderr=out,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
     session=requests.Session();session.trust_env=False;session.mount('https://',PinnedAdapter(trust['fingerprint']))
     base='https://'+bind
     try:
@@ -296,6 +297,50 @@ def test_native_mail_settings_and_failure_release_account_lock(service,people,ma
         assert failed.json().get('syncing') is not True
     saved=request(service,people,'alice','GET','/api/mail/accounts').json()['accounts'][0]
     assert saved['settings']['read_mode']=='html' and saved['last_error']
+
+
+@pytest.mark.skipif(os.environ.get('NEXSEARCH_TEST_LIVE_MAIL')!='1',reason='Requires the configured live local model')
+def test_assistant_saves_registry_company_in_clients_with_status_and_call(service,people):
+    session,base,db,_=service
+    inn='3525331632'
+    with db.transaction(admin=True) as conn:
+        card={'inn':inn,'name':'ООО Меховая мануфактура Овечкинъ','status':'Действует',
+              'verification':{'active':True},'region':'Вологодская область'}
+        conn.execute("""INSERT INTO company_checks(inn,payload,expires_at) VALUES(%s,%s,now()+interval '1 hour')
+                        ON CONFLICT(inn) DO UPDATE SET payload=EXCLUDED.payload,expires_at=EXCLUDED.expires_at""",
+                     (inn,Jsonb(card)))
+    chat=str(uuid4());previous=None
+    def say(message, who='alice', chat_id=chat, last=None, turn=None):
+        body={'chat_id':chat_id,'turn_id':str(turn or uuid4()),'previous_turn':last,'message':message}
+        return session.post(base+'/api/assistant/conversation',headers=people[who]['headers'],json=body,timeout=90)
+    found=say(f'Привет, расскажи что у нас по этому клиенту ИНН {inn}')
+    assert found.ok,found.text
+    previous=found.json()['turn']
+    first=say('Давай, оформляй базу, я ему звонил, он пока в обработке',last=previous)
+    assert first.ok and first.json()['state']=='client_saved',first.text
+    saved=first.json()
+    company=saved['company']['id']
+    clients=request(service,people,'alice','GET','/api/clients').json()['companies']
+    record=next(c for c in clients if c['id']==company)
+    assert record['is_client'] and record['lead_status']=='processing' and record['called'] and record['called_at']
+    next_turn=uuid4()
+    repeat=lambda: say('Добавь его в клиентскую базу с статусом в обработке',last=saved['turn'],turn=next_turn)
+    second=repeat()
+    assert second.ok and second.json()['company']['id']==company,second.text
+    assert repeat().json()==second.json()
+    conflict=say(f'Добавь компанию с ИНН {inn} в мою клиентскую базу',who='bob',chat_id=str(uuid4()))
+    assert conflict.status_code==409,conflict.text
+    assert all(c['id']!=company for c in request(service,people,'bob','GET','/api/clients').json()['companies'])
+    edited=request(service,people,'alice','PATCH',f'/api/leads/{company}',json={
+        'status':'processing','called':True,'call_note':'Договорились созвониться','revision':record['revision']})
+    assert edited.ok and edited.json()['is_client'],edited.text
+    visible=request(service,people,'alice','GET','/api/clients').json()['companies']
+    assert sum(c['id']==company for c in visible)==1
+    history=request(service,people,'alice','GET',f'/api/companies/{company}/interactions').json()['interactions']
+    assert sum(r['kind']=='client.added' for r in history)==1
+    assert sum(r['kind']=='call' for r in history)==2
+    assert any('В обработке' in r['description'] and 'Звонок отмечен' in r['description'] for r in history)
+    assert all('company_id' not in r['description'] and 'details' not in r for r in history)
 
 
 def test_pending_registration_can_check_approval_but_cannot_read_business_data(service):

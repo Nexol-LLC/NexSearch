@@ -364,7 +364,7 @@ async fn visible(c: &RequestContext<'_>, tx: &mut db::Tx, answer: Value) -> Resu
                 collect(&link["id"], link["kind"].as_str().unwrap_or_default());
             }
         }
-        Some("registry") => collect(&answer["company"]["id"], "company"),
+        Some("registry" | "client_saved") => collect(&answer["company"]["id"], "company"),
         Some("question") => {
             collect(&answer["company_id"], "company");
             for company in values(&answer["choices"]) {
