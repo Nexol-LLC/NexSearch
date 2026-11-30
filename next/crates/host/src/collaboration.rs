@@ -8,6 +8,11 @@ use crate::{
 use axum::response::Response;
 use serde_json::{Value, json};
 use uuid::Uuid;
+
+fn transferable(status: &Value) -> bool {
+    matches!(status.as_str(), Some("new" | "processing" | "taken"))
+}
+
 pub async fn notify(
     tx: &mut Tx,
     owner: Uuid,
@@ -34,9 +39,9 @@ pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
             let id = crm::path_id(id)?;
             let mut tx = db::transaction(&c.host.pool, Some(u), false).await?;
             let company = crm::company(&mut tx, id).await?;
-            if company["is_client"] != true {
+            if !transferable(&company["lead_status"]) {
                 return Err(ApiError::conflict(
-                    "Передавать можно клиентов, взятых в работу",
+                    "Компанию с этим статусом нельзя передать",
                 ));
             }
             let people:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(e)-'password_hash' FROM employees e WHERE active AND approved AND login<>'host' AND id<>$1 ORDER BY last_name,first_name").bind(db::id(&company,"employee_id")?).fetch_all(&mut *tx).await?;
@@ -68,7 +73,7 @@ pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
         ("GET", ["api", "companies", id, "interactions"]) => {
             let id = crm::path_id(id)?;
             let mut tx = history_scope(c, id).await?;
-            let rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT 'call:'||cr.id::text AS id,'call' AS kind,cr.called_at AS at,cr.result AS title,cr.description,e.first_name||' '||e.last_name AS actor,cr.contact_name AS contact,cr.phone FROM call_records cr JOIN employees e ON e.id=cr.employee_id WHERE cr.company_id=$1 UNION ALL SELECT 'event:'||a.id::text,a.kind,a.created_at,CASE a.kind WHEN 'company.contacts' THEN 'Обновлены контакты' WHEN 'company.transfer' THEN 'Передан клиент' WHEN 'company.note' THEN 'Заметка' WHEN 'client.stage' THEN 'Изменён этап' WHEN 'contact.create' THEN 'Добавлено контактное лицо' ELSE 'Изменения компании' END,COALESCE(a.details->>'description',a.details->>'title',a.details->>'after',''),COALESCE(e.first_name||' '||e.last_name,'Хост'),'','' FROM audit_events a LEFT JOIN employees e ON e.id=a.employee_id WHERE (a.entity_id=$1::text AND (a.kind LIKE 'lead.%' OR a.kind IN ('client.stage','company.contacts','company.transfer','company.note'))) OR (a.details->>'company_id'=$1::text AND a.kind IN ('task.create','task.update','contact.create'))) r ORDER BY at DESC,id DESC LIMIT 500").bind(id).fetch_all(&mut *tx).await?;
+            let rows = interactions(&mut tx, id, 500).await?;
             tx.commit().await?;
             json!({"interactions":rows,"limit":500})
         }
@@ -238,7 +243,12 @@ pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
     };
     Ok(Some(json_response(result)))
 }
-async fn history_scope(c: &RequestContext<'_>, company: Uuid) -> Result<Tx> {
+pub(crate) async fn interactions(tx: &mut Tx, id: Uuid, limit: i64) -> Result<Vec<Value>> {
+    let rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT 'call:'||cr.id::text AS id,'call' AS kind,cr.called_at AS at,cr.result AS title,cr.description,e.first_name||' '||e.last_name AS actor,cr.contact_name AS contact,cr.phone FROM call_records cr JOIN employees e ON e.id=cr.employee_id WHERE cr.company_id=$1 UNION ALL SELECT 'event:'||a.id::text,a.kind,a.created_at,CASE a.kind WHEN 'company.contacts' THEN 'Обновлены контакты' WHEN 'company.transfer' THEN 'Передан клиент' WHEN 'company.note' THEN 'Заметка' WHEN 'client.stage' THEN 'Изменён этап' WHEN 'contact.create' THEN 'Добавлено контактное лицо' ELSE 'Изменения компании' END,COALESCE(a.details->>'description',a.details->>'title',a.details->>'after',''),COALESCE(e.first_name||' '||e.last_name,'Хост'),'','' FROM audit_events a LEFT JOIN employees e ON e.id=a.employee_id WHERE (a.entity_id=$1::text AND (a.kind LIKE 'lead.%' OR a.kind IN ('client.stage','company.contacts','company.transfer','company.note'))) OR (a.details->>'company_id'=$1::text AND a.kind IN ('task.create','task.update','contact.create'))) r ORDER BY at DESC,id DESC LIMIT $2").bind(id).bind(limit).fetch_all(&mut **tx).await?;
+    Ok(rows)
+}
+
+pub(crate) async fn history_scope(c: &RequestContext<'_>, company: Uuid) -> Result<Tx> {
     let mut tx = db::transaction(&c.host.pool, None, true).await?;
     let owner: Uuid =
         sqlx::query_scalar("SELECT employee_id FROM employee_leads WHERE company_id=$1 FOR SHARE")
@@ -283,17 +293,27 @@ async fn transfer(c: &RequestContext<'_>, id: Uuid) -> Result<Value> {
             "Карточка изменилась. Откройте её заново.",
         ));
     }
-    if lead["status"] != "taken" {
+    if !transferable(&lead["status"]) {
         return Err(ApiError::conflict(
-            "Передавать можно только клиентов в работе",
+            "Компанию с этим статусом нельзя передать",
         ));
     }
-    let client:Value=sqlx::query_scalar("DELETE FROM employee_clients WHERE company_id=$1 AND active RETURNING to_jsonb(employee_clients)").bind(id).fetch_one(&mut *tx).await?;
+    let client: Option<Value> = sqlx::query_scalar(
+        "DELETE FROM employee_clients WHERE company_id=$1 RETURNING to_jsonb(employee_clients)",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let in_work = lead["status"] == "taken";
+    if in_work && !client.as_ref().is_some_and(|row| row["active"] == true) {
+        return Err(ApiError::conflict("Карточка клиента в работе недоступна"));
+    }
     sqlx::query("UPDATE employee_leads SET employee_id=$1,revision=revision+1,updated_at=now() WHERE company_id=$2").bind(target_id).bind(id).execute(&mut *tx).await?;
-    let mut client = client;
-    client["employee_id"] = target_id.to_string().into();
-    client["revision"] = (client["revision"].as_i64().unwrap_or(0) + 1).into();
-    sqlx::query("INSERT INTO employee_clients SELECT * FROM jsonb_populate_record(NULL::employee_clients,$1)").bind(client).execute(&mut *tx).await?;
+    if let Some(mut client) = client {
+        client["employee_id"] = target_id.to_string().into();
+        client["revision"] = (client["revision"].as_i64().unwrap_or(0) + 1).into();
+        sqlx::query("INSERT INTO employee_clients SELECT * FROM jsonb_populate_record(NULL::employee_clients,$1)").bind(client).execute(&mut *tx).await?;
+    }
     let tasks:Vec<Uuid>=sqlx::query_scalar("UPDATE followup_tasks SET employee_id=$1,assigned_by=$2,revision=revision+1 WHERE company_id=$3 AND status='open' RETURNING id").bind(target_id).bind(u.id).bind(id).fetch_all(&mut *tx).await?;
     sqlx::query("UPDATE company_contacts SET employee_id=$1 WHERE company_id=$2")
         .bind(target_id)
@@ -314,7 +334,11 @@ async fn transfer(c: &RequestContext<'_>, id: Uuid) -> Result<Value> {
         &mut tx,
         target_id,
         "client.transferred",
-        "Вам передан клиент",
+        if in_work {
+            "Вам передан клиент"
+        } else {
+            "Вам передана компания"
+        },
         &format!("{name} · от {from}"),
         &id.to_string(),
         None,
@@ -324,7 +348,11 @@ async fn transfer(c: &RequestContext<'_>, id: Uuid) -> Result<Value> {
         &mut tx,
         source.id,
         "client.transferred",
-        "Клиент передан",
+        if in_work {
+            "Клиент передан"
+        } else {
+            "Компания передана"
+        },
         &format!("{name} · ответственный: {to}"),
         &id.to_string(),
         None,

@@ -1,13 +1,13 @@
 use tauri::Manager;
 #[derive(serde::Deserialize)]
 pub struct Bounds {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) width: f64,
+    pub(crate) height: f64,
 }
 impl Bounds {
-    fn validate(&self) -> Result<(), String> {
+    pub(crate) fn validate(&self) -> Result<(), String> {
         if [self.x, self.y, self.width, self.height]
             .iter()
             .any(|v| !v.is_finite() || *v < 0. || *v > 20_000.)

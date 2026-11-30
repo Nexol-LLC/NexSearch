@@ -46,7 +46,8 @@ class Carrier(Input):
     routes:str=Field(default='',max_length=5000)
     description:str=Field(default='',max_length=10000)
     revision:int|None=None
-class Plan(Input):name:str=Field(min_length=1,max_length=200);project:dict;revision:int|None=None
+class Plan(Input):name:str=Field(min_length=1,max_length=200);project:dict;revision:int|None=None;base_id:UUID|None=None
+class PlanDelete(Input):revision:int=Field(ge=0)
 class Active(Input):active:bool
 class Legacy(Input):companies:list[dict]=Field(max_length=5000)
 
@@ -173,23 +174,34 @@ def create_app(database=None,web=None,pack=None,start_worker=True):
              revision=revision+1,updated_at=now() WHERE id=%s RETURNING *''',(body.name,body.contacts,body.routes,body.description,user['id'],ident)).fetchone()
     @app.get('/api/plans')
     def plans(user=Depends(employee)):
-        with db.transaction(user['id']) as conn:return {'plans':conn.execute('SELECT id,name,revision,updated_at FROM loading_plans WHERE employee_id=%s ORDER BY updated_at DESC',(user['id'],)).fetchall()}
+        from .plan_versions import describe
+        with db.transaction(user['id']) as conn:return {'plans':[describe(p,False) for p in conn.execute('SELECT * FROM loading_plans WHERE employee_id=%s ORDER BY updated_at DESC,id',(user['id'],)).fetchall()]}
     @app.get('/api/plans/{ident}')
     def plan(ident:UUID,user=Depends(employee)):
         with db.transaction(user['id']) as conn:
-            row=conn.execute('SELECT * FROM loading_plans WHERE id=%s',(ident,)).fetchone()
+            row=conn.execute('SELECT p.* FROM loading_plans p WHERE p.id=%s AND (p.employee_id=%s OR EXISTS(SELECT 1 FROM shipment_orders o WHERE o.loading_plan_id=p.id))',(ident,user['id'])).fetchone()
             if not row:raise NotFound('План не найден')
-            return row
+            from .plan_versions import describe
+            return describe(row)
     @app.post('/api/plans')
     def add_plan(body:Plan,user=Depends(employee)):
-        with db.transaction(user['id']) as conn:return conn.execute('INSERT INTO loading_plans(id,employee_id,name,project) VALUES(%s,%s,%s,%s) RETURNING id,name,revision',(uuid4(),user['id'],body.name,Jsonb(body.project))).fetchone()
+        from .plan_versions import save
+        with db.transaction(user['id']) as conn:return save(conn,user['id'],body,body.base_id)
     @app.put('/api/plans/{ident}')
     def edit_plan(ident:UUID,body:Plan,user=Depends(employee)):
         with db.transaction(user['id']) as conn:
-            old=conn.execute('SELECT * FROM loading_plans WHERE id=%s FOR UPDATE',(ident,)).fetchone()
-            if not old:raise NotFound('План не найден')
-            if old['revision']!=body.revision:raise Conflict('План уже изменён. Откройте его заново.')
-            return conn.execute('UPDATE loading_plans SET name=%s,project=%s,revision=revision+1,updated_at=now() WHERE id=%s RETURNING id,name,revision',(body.name,Jsonb(body.project),ident)).fetchone()
+            from .plan_versions import save
+            return save(conn,user['id'],body,ident)
+    @app.delete('/api/plans/{ident}')
+    def delete_plan(ident:UUID,body:PlanDelete,user=Depends(employee)):
+        with db.transaction(user['id']) as conn:
+            row=conn.execute('SELECT * FROM loading_plans WHERE id=%s AND employee_id=%s FOR UPDATE',(ident,user['id'])).fetchone()
+            if not row:raise NotFound('Схема недоступна')
+            if row['revision']!=body.revision:raise Conflict('Версия изменена. Обновите список.')
+            conn.execute('UPDATE shipment_orders SET loading_plan_id=NULL,revision=revision+1 WHERE loading_plan_id=%s AND employee_id=%s',(ident,user['id']))
+            conn.execute('DELETE FROM loading_plans WHERE id=%s AND employee_id=%s',(ident,user['id']))
+            conn.execute("INSERT INTO audit_events(employee_id,kind,entity_id,details) VALUES(%s,'plan.delete',%s,%s)",(user['id'],str(ident),Jsonb({'name':row['name']})))
+            return {'deleted':True,'id':ident}
     @app.post('/api/import/legacy')
     def import_legacy(body:Legacy,user=Depends(employee)):
         from collector import valid_inn

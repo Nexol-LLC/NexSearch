@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-deal-map"
+description = "Enables the deal_map command without any pre-configured scope."
+commands.allow = ["deal_map"]
+
+[[permission]]
+identifier = "deny-deal-map"
+description = "Denies the deal_map command without any pre-configured scope."
+commands.deny = ["deal_map"]

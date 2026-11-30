@@ -39,6 +39,8 @@ def build(role,binaries,output,key,commit,trust_file=None,version='2.0.0'):
         raw=json.loads(profile.read_text(encoding='utf-8'))
         if raw.get('host_id')==trust['host_id']:files['internet-access.json']=json.dumps(validate_profile(raw,trust),sort_keys=True).encode()
     metadata={'version':version,'schema':19,'role':role,'runtime':runtime,'source_commit':commit,'built_at':int(time.time())}
+    if role.startswith('Employee'):
+        metadata['requires_host_commit']=commit
     files['package-info.json']=json.dumps(metadata,indent=2).encode()
     manifest={**metadata,'files':{role+'/'+n:hashlib.sha256(v).hexdigest() for n,v in sorted(files.items())}}
     raw=json.dumps(manifest,sort_keys=True,separators=(',',':')).encode();output=Path(output);output.parent.mkdir(parents=True,exist_ok=True)

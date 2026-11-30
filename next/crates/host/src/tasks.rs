@@ -57,15 +57,17 @@ pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
             tx.commit().await?;
             row
         }
-        ("POST", ["api", "tasks"]) => save(c, None).await?,
-        ("PUT", ["api", "tasks", id]) => save(c, Some(path_id(id)?)).await?,
+        ("POST", ["api", "tasks", "assistant"]) => crate::task_assistant::run(c).await?,
+        ("POST", ["api", "tasks"]) => save(c, &c.body, None, None).await?,
+        ("PUT", ["api", "tasks", id]) => save(c, &c.body, Some(path_id(id)?), None).await?,
         ("GET", ["api", "today"]) => {
             let mut tx = db::transaction(&c.host.pool, Some(u), false).await?;
             let target = owner(c, &mut tx).await?;
             let rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT t.*,co.name AS company_name FROM followup_tasks t LEFT JOIN companies co ON co.id=t.company_id WHERE t.employee_id=$1 AND t.status='open' AND t.due_at<(date_trunc('day',now() AT TIME ZONE 'Europe/Moscow')+interval '1 day') AT TIME ZONE 'Europe/Moscow' ORDER BY t.due_at LIMIT 100) r").bind(target).fetch_all(&mut *tx).await?;
             let orders:Value=sqlx::query_scalar("SELECT jsonb_build_object('active',count(*) FILTER(WHERE status NOT IN ('done','cancelled')),'done',count(*) FILTER(WHERE status='done')) FROM shipment_orders WHERE employee_id=$1").bind(target).fetch_one(&mut *tx).await?;
+            let brief = today_brief(c, &mut tx, target).await?;
             tx.commit().await?;
-            json!({"tasks":rows,"orders":orders,"upcoming_loadings":[],"time_zone":"Europe/Moscow","server_time":Utc::now()})
+            json!({"tasks":rows,"orders":orders,"upcoming_loadings":[],"brief":brief,"time_zone":"Europe/Moscow","server_time":Utc::now()})
         }
         ("GET", ["api", "notifications"]) => {
             reminders(c).await?;
@@ -113,10 +115,105 @@ pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
     };
     Ok(Some(json_response(result)))
 }
-async fn save(c: &RequestContext<'_>, id: Option<Uuid>) -> Result<Value> {
+
+async fn today_brief(c: &RequestContext<'_>, tx: &mut Tx, target: Uuid) -> Result<Value> {
+    let team = c.actor.leader() && !c.query.contains_key("employee_id");
+    let trips: Vec<Value> = sqlx::query_scalar(
+        "SELECT to_jsonb(r) FROM (
+           SELECT d.id,d.number,d.title,d.stage,co.name AS client,
+             concat_ws(' ',e.first_name,e.last_name) AS owner,
+             d.details->>'origin' AS origin,d.details->>'destination' AS destination,
+             d.details->>'load_on' AS load_on,d.details->>'load_time' AS load_time,
+             count(*) OVER() AS total
+           FROM deals d JOIN companies co ON co.id=d.company_id
+             JOIN employees e ON e.id=d.employee_id
+           WHERE d.stage IN ('draft','confirmed','transit')
+             AND (($2 AND nexsearch_can_read(d.employee_id)) OR d.employee_id=$1)
+           ORDER BY CASE WHEN d.stage='transit' THEN 0
+                         WHEN NULLIF(d.details->>'load_on','')=(now() AT TIME ZONE 'Europe/Moscow')::date::text THEN 1
+                         ELSE 2 END,
+             NULLIF(d.details->>'load_on','') NULLS LAST,
+             NULLIF(d.details->>'load_time','') NULLS LAST,d.updated_at DESC,d.id
+           LIMIT 6
+         ) r",
+    )
+    .bind(target)
+    .bind(team)
+    .fetch_all(&mut **tx)
+    .await?;
+    let (connected, unread, messages) = if target == c.actor.id {
+        let connected: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM mail_accounts WHERE employee_id=$1 AND enabled)",
+        )
+        .bind(c.actor.id)
+        .fetch_one(&mut **tx)
+        .await?;
+        let messages: Vec<Value> = if connected {
+            sqlx::query_scalar(
+                "SELECT to_jsonb(r) FROM (
+                   SELECT m.id,m.account_id,m.subject,m.sender,COALESCE(m.sent_at,m.cached_at) AS date,
+                     count(*) OVER() AS total
+                   FROM mail_messages m JOIN mail_accounts a ON a.id=m.account_id AND a.employee_id=m.employee_id
+                   WHERE m.employee_id=$1 AND a.enabled AND m.folder='INBOX' AND NOT m.seen
+                   ORDER BY COALESCE(m.sent_at,m.cached_at) DESC,m.id LIMIT 5
+                 ) r",
+            )
+            .bind(c.actor.id)
+            .fetch_all(&mut **tx)
+            .await?
+        } else {
+            Vec::new()
+        };
+        let unread = messages
+            .first()
+            .and_then(|v| v["total"].as_i64())
+            .unwrap_or(0);
+        (connected, unread, messages)
+    } else {
+        (false, 0, Vec::new())
+    };
+    let trip_count = trips.first().and_then(|v| v["total"].as_i64()).unwrap_or(0);
+    let scope = if !team {
+        "personal"
+    } else if c.actor.role == "director" {
+        "company"
+    } else {
+        "department"
+    };
+    Ok(json!({"scope":scope,"trips":trips,"trip_count":trip_count,
+        "mail":(target==c.actor.id).then(|| json!({"connected":connected,"unread":unread,"messages":messages}))}))
+}
+
+pub(crate) async fn save(
+    c: &RequestContext<'_>,
+    b: &Value,
+    id: Option<Uuid>,
+    assistant_request: Option<Uuid>,
+) -> Result<Value> {
     let u = c.actor;
-    let b = &c.body;
     let mut tx = db::transaction(&c.host.pool, None, true).await?;
+    if let Some(key) = assistant_request {
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,73142022))")
+            .bind(key.to_string())
+            .execute(&mut *tx)
+            .await?;
+        if let Some(row) =
+            sqlx::query_scalar::<_, Value>("SELECT to_jsonb(t) FROM followup_tasks t WHERE id=$1")
+                .bind(key)
+                .fetch_optional(&mut *tx)
+                .await?
+        {
+            if db::id(&row, "assigned_by")? != u.id {
+                return Err(ApiError::conflict("Этот запрос уже обработан"));
+            }
+            let current = db::employee(&mut tx, db::id(&row, "employee_id")?).await?;
+            if !u.manages(&current) {
+                return Err(ApiError::missing());
+            }
+            tx.commit().await?;
+            return Ok(row);
+        }
+    }
     let old: Option<Value> = if let Some(id) = id {
         Some(
             sqlx::query_scalar("SELECT to_jsonb(t) FROM followup_tasks t WHERE id=$1 FOR UPDATE")
@@ -187,7 +284,7 @@ async fn save(c: &RequestContext<'_>, id: Option<Uuid>) -> Result<Value> {
     {
         return Err(ApiError::invalid("Проверьте статус или приоритет задачи"));
     }
-    let ident = id.unwrap_or_else(Uuid::new_v4);
+    let ident = id.or(assistant_request).unwrap_or_else(Uuid::new_v4);
     let row: Value = if id.is_some() {
         sqlx::query_scalar("UPDATE followup_tasks SET company_id=$1,order_id=$2,title=$3,description=$4,due_at=$5,status=$6,priority=$7,revision=revision+1,completed_at=CASE WHEN $6='done' THEN COALESCE(completed_at,now()) ELSE NULL END WHERE id=$8 RETURNING to_jsonb(followup_tasks)").bind(company).bind(order).bind(&title).bind(&description).bind(due).bind(&status).bind(&priority).bind(ident).fetch_one(&mut *tx).await?
     } else {
@@ -229,6 +326,10 @@ async fn save(c: &RequestContext<'_>, id: Option<Uuid>) -> Result<Value> {
         )
         .await?
     }
+    let mut audit = b.clone();
+    if assistant_request.is_some() {
+        audit["source"] = json!("assistant");
+    }
     db::audit(
         &mut tx,
         u.id,
@@ -238,7 +339,7 @@ async fn save(c: &RequestContext<'_>, id: Option<Uuid>) -> Result<Value> {
             "task.create"
         },
         &ident.to_string(),
-        b.clone(),
+        audit,
         c.ip,
     )
     .await?;

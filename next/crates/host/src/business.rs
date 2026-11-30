@@ -213,49 +213,6 @@ pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
             .await?;
             row
         }
-        ("GET", ["api", "plans"]) => {
-            let rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT id,name,employee_id,revision,updated_at FROM loading_plans WHERE employee_id=$1 ORDER BY updated_at DESC) r").bind(u.id).fetch_all(&mut *tx).await?;
-            json!({"plans":rows})
-        }
-        ("GET", ["api", "plans", id]) => {
-            sqlx::query_scalar::<_, Value>(
-                "SELECT to_jsonb(p) FROM loading_plans p WHERE id=$1 AND employee_id=$2",
-            )
-            .bind(path_id(id)?)
-            .bind(u.id)
-            .fetch_one(&mut *tx)
-            .await?
-        }
-        ("POST", ["api", "plans"]) | ("PUT", ["api", "plans", _]) => {
-            let id = if c.parts.len() == 3 {
-                Some(path_id(c.parts[2])?)
-            } else {
-                None
-            };
-            let name = db::text(b, "name", 200, true)?;
-            if !b["project"].is_object() {
-                return Err(ApiError::invalid("Проверьте схему погрузки"));
-            }
-            let row: Value = if let Some(id) = id {
-                sqlx::query_scalar("UPDATE loading_plans SET name=$1,project=$2,revision=revision+1,updated_at=now() WHERE id=$3 AND employee_id=$4 AND revision=$5 RETURNING to_jsonb(loading_plans)").bind(name).bind(&b["project"]).bind(id).bind(u.id).bind(db::revision(b)?).fetch_optional(&mut *tx).await?.ok_or_else(||ApiError::conflict("План изменён или недоступен"))?
-            } else {
-                sqlx::query_scalar("INSERT INTO loading_plans(id,employee_id,name,project) VALUES($1,$2,$3,$4) RETURNING to_jsonb(loading_plans)").bind(Uuid::new_v4()).bind(u.id).bind(name).bind(&b["project"]).fetch_one(&mut *tx).await?
-            };
-            db::audit(
-                &mut tx,
-                u.id,
-                if id.is_some() {
-                    "plan.update"
-                } else {
-                    "plan.create"
-                },
-                row["id"].as_str().unwrap_or(""),
-                json!({"name":row["name"]}),
-                c.ip,
-            )
-            .await?;
-            row
-        }
         ("GET", ["api", "settings"]) => {
             if u.role != "director" {
                 return Err(ApiError::denied(

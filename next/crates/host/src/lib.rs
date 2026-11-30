@@ -1,4 +1,5 @@
 //! Native headless host with transaction-local PostgreSQL employee scopes.
+mod assistant;
 pub mod auth;
 mod business;
 mod collaboration;
@@ -6,6 +7,7 @@ mod company_time;
 mod crawler;
 mod crm;
 pub mod db;
+mod deals;
 mod discovery;
 pub mod error;
 pub mod legacy_config;
@@ -16,9 +18,11 @@ mod mail_folders;
 mod mail_ops;
 mod mail_transport;
 mod maintenance;
+mod plans;
 mod rates;
 mod search;
 mod secrets;
+mod task_assistant;
 mod tasks;
 mod updates;
 mod verification;
@@ -247,6 +251,11 @@ async fn dispatch_inner(
     bytes: Bytes,
 ) -> Result<Response> {
     let path = uri.path();
+    if path == "/api/mcp" && headers.contains_key(header::ORIGIN) {
+        return Err(ApiError::denied(
+            "MCP принимает запросы от авторизованных клиентских приложений.",
+        ));
+    }
     let ip = peer.ip().to_string();
     if method == Method::GET && path == "/api/host-info" {
         return Ok(json_response(
@@ -309,6 +318,12 @@ async fn dispatch_inner(
         body,
         ip: &ip,
     };
+    if let Some(response) = assistant::route(&context).await? {
+        return Ok(response);
+    }
+    if let Some(response) = deals::route(&context).await? {
+        return Ok(response);
+    }
     if let Some(response) = crm::route(&context).await? {
         return Ok(response);
     }
@@ -322,6 +337,9 @@ async fn dispatch_inner(
         return Ok(response);
     }
     if let Some(response) = tasks::route(&context).await? {
+        return Ok(response);
+    }
+    if let Some(response) = plans::route(&context).await? {
         return Ok(response);
     }
     if let Some(response) = business::route(&context).await? {

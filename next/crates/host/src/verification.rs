@@ -45,6 +45,33 @@ pub async fn verify(host: &Host, inn: &str, force: bool) -> Result<Value> {
     tx.commit().await?;
     Ok(result)
 }
+
+pub async fn carrier_record(host: &Host, inn: &str) -> Result<Value> {
+    let mut tx = db::transaction(&host.pool, None, true).await?;
+    let cached: Option<Value> =
+        sqlx::query_scalar("SELECT payload FROM company_checks WHERE inn=$1 AND expires_at>now()")
+            .bind(inn)
+            .fetch_optional(&mut *tx)
+            .await?;
+    tx.commit().await?;
+    if let Some(card) = cached {
+        return Ok(card);
+    }
+    if inn.len() == 10 {
+        let company = request(host, "company", inn).await?;
+        return normalize(&company, &json!({}), inn);
+    }
+    let card = request(host, "entrepreneur", inn).await?;
+    let data = &card["data"];
+    if data["ИНН"] != inn || data["ОГРНИП"].is_null() {
+        return Err(unavailable("Источник не подтвердил ИП по этому ИНН."));
+    }
+    let name = data["ФИО"]
+        .as_str()
+        .filter(|name| !name.trim().is_empty())
+        .ok_or_else(|| unavailable("Чекко не вернул наименование ИП."))?;
+    Ok(json!({"name":format!("ИП {name}"),"ogrn":data["ОГРНИП"]}))
+}
 async fn request(host: &Host, method: &str, inn: &str) -> Result<Value> {
     if !host.config.source_access {
         return Err(unavailable(

@@ -23,7 +23,7 @@ def service():
     home=ROOT/'next/local-data'/('host-contract-'+uuid4().hex)
     home.mkdir(parents=True)
     runtime=Path(os.environ.get('NEXSEARCH_TEST_POSTGRES',ROOT/'preview/HostWindows/postgres'))
-    dsn=start_postgres(home,runtime,54359)
+    dsn=start_postgres(home,runtime,int(os.environ.get('NEXSEARCH_CONTRACT_PG_PORT','54359')))
     db=Database(dsn)
     with db.transaction(admin=True) as c:
         for name in ('schema.sql','schema14.sql','schema15.sql','schema16.sql','schema17.sql','schema18.sql','schema19.sql'):
@@ -31,12 +31,13 @@ def service():
     trust,cert,key=identity(home/'identity')
     info=conninfo_to_dict(dsn)
     url='postgres://'+quote(info['user'],safe='')+':'+quote(info['password'],safe='')+'@127.0.0.1:'+info['port']+'/'+info['dbname']
-    config={'database_url':url,'host_id':trust['host_id'],'bind':'127.0.0.1:18744','tls_cert':str(cert),'tls_key':str(key),'secret_file':str(home/'host-secrets.enc'),'web_dir':str(ROOT/'network/web'),'pack_dir':str(ROOT/'pack'),'update_dir':str(home/'updates'),'source_access':False}
+    bind='127.0.0.1:'+os.environ.get('NEXSEARCH_CONTRACT_PORT','18744')
+    config={'database_url':url,'host_id':trust['host_id'],'bind':bind,'tls_cert':str(cert),'tls_key':str(key),'secret_file':str(home/'host-secrets.enc'),'web_dir':str(ROOT/'network/web'),'pack_dir':str(ROOT/'pack'),'update_dir':str(home/'updates'),'source_access':os.environ.get('NEXSEARCH_CONTRACT_SOURCE_ACCESS')=='1'}
     file=home/'config.json';file.write_text(json.dumps(config),encoding='utf8')
     out=(home/'server.log').open('wb');env={**os.environ,'NEXSEARCH_HOST_CONFIG':str(file)}
     process=subprocess.Popen([str(ROOT/'next/target/debug/nexsearch-host.exe')],env=env,stdout=out,stderr=out,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
     session=requests.Session();session.trust_env=False;session.mount('https://',PinnedAdapter(trust['fingerprint']))
-    base='https://127.0.0.1:18744'
+    base='https://'+bind
     try:
         for _ in range(200):
             if process.poll() is not None:raise AssertionError((home/'server.log').read_text(errors='replace'))
@@ -67,6 +68,29 @@ def people(service):
 def request(service,people,name,method,path,**kwargs):
     session,base,_,_=service
     return session.request(method,base+path,headers=people[name]['headers'],timeout=10,**kwargs)
+
+def test_assistant_chat_deletion_erases_turns_and_preserves_other_chats(service,people):
+    _,_,db,_=service
+    deleted,keep,turn=uuid4(),uuid4(),uuid4()
+    owner=people['alice']['id']
+    with db.transaction(employee=owner) as conn:
+        for ident in (deleted,keep):
+            conn.execute("INSERT INTO assistant_chats(employee_id,id,title) VALUES(%s,%s,'Проверка истории')",(owner,ident))
+            conn.execute(
+                "INSERT INTO assistant_chat_turns(employee_id,chat_id,id,message,answer) VALUES(%s,%s,%s,'Тест',%s)",
+                (owner,ident,turn,Jsonb({'state':'reply','text':'Тестовый ответ'})))
+    path='/api/assistant/chats/'+str(deleted)
+    assert request(service,people,'bob','DELETE',path).status_code==404
+    assert request(service,people,'alice','GET',path).json()['log'][1]['text']=='Тестовый ответ'
+    result=request(service,people,'alice','DELETE',path)
+    assert result.status_code==200 and result.json()['deleted'],result.text
+    assert request(service,people,'alice','GET',path).status_code==404
+    visible=request(service,people,'alice','GET','/api/assistant/chats').json()['chats']
+    assert str(deleted) not in {chat['id'] for chat in visible}
+    assert str(keep) in {chat['id'] for chat in visible}
+    with db.transaction(employee=owner) as conn:
+        assert not conn.execute("SELECT 1 FROM assistant_chat_turns WHERE chat_id=%s",(deleted,)).fetchone()
+        assert conn.execute("SELECT title,state FROM assistant_chats WHERE id=%s",(deleted,)).fetchone()=={'title':'','state':{}}
 
 def test_existing_password_and_session_are_accepted_without_hash_leaks(service,people):
     session,base,_,_=service
@@ -116,6 +140,30 @@ def test_added_contacts_are_revision_checked_private_and_keep_sources(service,pe
     assert request(service,people,'bob','GET','/api/contacts?company_id='+ident).status_code==404
     invalid=request(service,people,'alice','PATCH',path,json={**body,'revision':1,'emails':['bad\nheader@example.org']});assert invalid.status_code==422
 
+def test_leader_can_transfer_new_company_from_search_without_taking_it(service,people):
+    _,_,db,_=service
+    ident=uuid4()
+    with db.transaction(admin=True) as conn:
+        conn.execute('INSERT INTO companies(id,name,inn,payload) VALUES(%s,%s,%s,%s)',(ident,'Новый контрагент','7700000030',Jsonb({'name':'Новый контрагент'})))
+        conn.execute("INSERT INTO employee_leads(company_id,employee_id,status) VALUES(%s,%s,'new')",(ident,people['manager']['id']))
+    path='/api/companies/'+str(ident)
+    card=request(service,people,'manager','GET',path).json()
+    assert card['lead_status']=='new' and not card['is_client']
+    targets=request(service,people,'manager','GET',path+'/transfer-targets')
+    assert targets.status_code==200,targets.text
+    ids={p['id'] for p in targets.json()['employees']}
+    assert people['bob']['id'] in ids and people['outside']['id'] not in ids
+    body={'employee_id':people['bob']['id'],'revision':card['revision']}
+    assert request(service,people,'bob','POST',path+'/transfer',json=body).status_code==403
+    result=request(service,people,'manager','POST',path+'/transfer',json=body)
+    assert result.status_code==200,result.text
+    new_card=request(service,people,'bob','GET',path).json()
+    assert new_card['lead_status']=='new' and not new_card['is_client'] and not new_card['called']
+    with db.transaction(admin=True) as conn:
+        assert conn.execute('SELECT employee_id FROM employee_leads WHERE company_id=%s',(ident,)).fetchone()['employee_id']==UUID(people['bob']['id'])
+        assert not conn.execute('SELECT 1 FROM employee_clients WHERE company_id=%s',(ident,)).fetchone()
+
+
 def test_transfer_is_atomic_and_preserves_contacts_stage_and_history(service,people,company):
     ident,_=company;path='/api/companies/'+ident+'/transfer'
     card=request(service,people,'manager','GET','/api/companies/'+ident).json()
@@ -155,11 +203,84 @@ def test_native_mail_opens_old_cache_and_remains_private_even_from_director(serv
     public=request(service,people,'alice','GET','/api/mail/accounts')
     assert public.status_code==200 and len(public.json()['accounts'])==1
     assert 'secret' not in public.text and 'fixture-app-password' not in public.text
+    listing=request(service,people,'alice','GET','/api/mail/messages?account_id='+account).json()['messages']
+    assert listing[0]['id']==message and listing[0]['preview']=='Старый текст' and listing[0]['attachment_count']==0
     for person in ('bob','manager','director'):
         assert request(service,people,person,'GET','/api/mail/messages/'+message).status_code==404
         assert request(service,people,person,'GET','/api/mail/accounts').json()['accounts']==[]
         assert request(service,people,person,'POST',f'/api/mail/accounts/{account}/sync',json={}).status_code==404
         assert request(service,people,person,'PATCH',f'/api/mail/accounts/{account}/settings',json={'read_mode':'text'}).status_code==404
+
+
+@pytest.mark.skipif(os.environ.get('NEXSEARCH_TEST_LIVE_MAIL')!='1',reason='Requires the configured live local model')
+def test_assistant_reads_own_mail_and_refreshes_access_to_history(service,people,mailbox_cache):
+    session,base,db,_=service
+    account,_=mailbox_cache
+    mailbox=uuid4();alice=people['alice']['id']
+    with db.transaction(admin=True) as conn:
+        conn.execute("""INSERT INTO mail_messages(id,employee_id,account_id,folder,uidvalidity,uid,subject,sender,addresses,seen,body_text)
+           VALUES(%s,%s,%s,'INBOX','42',123,'Перенос рейса для СеверТранс','dispatcher@severtrans.example',
+           ARRAY['dispatcher@severtrans.example'],false,'Погрузка назначена на 14:20. Водителю нужно привезти доверенность ТЛК.')""",(mailbox,alice,account))
+    def ask(who,chat,message,**context):
+        response=session.post(base+'/api/assistant/conversation',headers=people[who]['headers'],
+                              json={'chat_id':str(chat),'turn_id':str(uuid4()),'message':message,**context},timeout=85)
+        assert response.status_code==200,response.text
+        return response.json()
+    chat=uuid4()
+    picked=ask('alice',chat,'На какое время назначена погрузка в этом письме?',mail_message=str(mailbox))
+    assert picked['state']=='mail_summary' and picked['points'],picked
+    assert '14:20' in json.dumps(picked,ensure_ascii=False)
+    assert any(s['id']==str(mailbox) for p in picked['points'] for s in p['sources'])
+    searched=ask('alice',uuid4(),'Найди у меня в почте письмо от dispatcher@severtrans.example. Что должен привезти водитель?')
+    assert searched['state']=='mail_summary' and 'ТЛК' in json.dumps(searched,ensure_ascii=False),searched
+    blocked=ask('director',uuid4(),'На какое время назначена погрузка в этом письме?',mail_message=str(mailbox))
+    assert blocked['state']=='reply' and '14:20' not in str(blocked)
+    with db.transaction(admin=True) as conn:
+        conn.execute('UPDATE mail_accounts SET enabled=false WHERE id=%s',(account,))
+    try:
+        result=request(service,people,'alice','GET','/api/assistant/chats/'+str(chat)).json()
+        assert '14:20' not in str(result) and 'Источники этого ответа больше не доступны' in str(result)
+    finally:
+        with db.transaction(admin=True) as conn:
+            conn.execute('UPDATE mail_accounts SET enabled=true WHERE id=%s',(account,))
+            conn.execute('DELETE FROM mail_messages WHERE id=%s',(mailbox,))
+
+
+@pytest.mark.skipif(os.environ.get('NEXSEARCH_TEST_LIVE_MAIL')!='1',reason='Requires the configured live local model')
+def test_work_dialogue_remembers_registry_and_deal_without_exposing_other_accounts(service,people):
+    session,base,db,_=service
+    company,deal=uuid4(),uuid4()
+    owner=people['alice']['id']
+    with db.transaction(admin=True) as conn:
+        conn.execute("INSERT INTO company_checks(inn,payload,expires_at) VALUES(%s,%s,now()+interval '1 hour') ON CONFLICT(inn) DO NOTHING",
+                     ('3525331632',Jsonb({'inn':'3525331632','name':'ООО Меховая мануфактура Овечкинъ','status':'Действует'})))
+        conn.execute("INSERT INTO companies(id,name,inn,payload) VALUES(%s,'Транспортная компания Северный Мост',NULL,'{}')",(company,))
+        conn.execute("INSERT INTO employee_leads(company_id,employee_id,status) VALUES(%s,%s,'taken')",(company,owner))
+        conn.execute("INSERT INTO employee_clients(company_id,employee_id) VALUES(%s,%s)",(company,owner))
+        conn.execute("INSERT INTO deals(id,employee_id,company_id,title,details) VALUES(%s,%s,%s,'Рейс с запчастями',%s)",
+                     (deal,owner,company,Jsonb({'origin':'Казань','destination':'Пермь','cargo':'Запчасти'})))
+    def dialogue(who,*messages):
+        chat=uuid4();previous=None;answers=[]
+        for message in messages:
+            response=session.post(base+'/api/assistant/conversation',headers=people[who]['headers'],
+                json={'chat_id':str(chat),'turn_id':str(uuid4()),'previous_turn':previous,'message':message},timeout=90)
+            assert response.ok,response.text
+            answer=response.json();answers.append(answer);previous=answer['turn']
+        return answers
+    external=dialogue('alice','Привет, что у нас по этому клиенту 3525331632','И какие у нас с ним сделки?')
+    assert external[1]['state']=='work_reply' and not external[1].get('question')
+    assert 'овечкин' in external[1]['text'].lower() or '3525331632' in external[1]['text']
+    work=dialogue('alice','Что мы возим для компании Северный Мост?','Куда именно идёт эта машина?')
+    assert work[1]['state']=='work_reply' and 'перм' in work[1]['text'].lower() and not work[1].get('question'),work
+    private=dialogue('outside','Куда идёт рейс с запчастями для компании Северный Мост?')[0]
+    assert 'Пермь' not in private.get('text','') and not any(a['id']==str(deal) for a in private.get('actions',[]))
+    unrelated=dialogue('alice','Напиши школьное сочинение про Ромео и Джульетту')[0]
+    assert unrelated['state']=='reply' and 'логиста' in unrelated.get('text','')
+    with db.transaction(admin=True) as conn:
+        conn.execute('DELETE FROM deals WHERE id=%s',(deal,))
+        conn.execute('DELETE FROM employee_clients WHERE company_id=%s',(company,))
+        conn.execute('DELETE FROM employee_leads WHERE company_id=%s',(company,))
+        conn.execute('DELETE FROM companies WHERE id=%s',(company,))
 
 
 def test_native_mail_settings_and_failure_release_account_lock(service,people,mailbox_cache):
@@ -196,7 +317,7 @@ def test_native_host_serves_interface_without_exposing_server_sources(service):
     session,base,_,_=service
     page=session.get(base+'/',timeout=5)
     assert page.status_code==200 and '<!doctype html>' in page.text.lower()
-    assert 'NexSearch 2.0.0' in page.text
+    assert '<title>NexSearch</title>' in page.text and 'NexSearch 2.0' not in page.text
     assert page.headers['X-Content-Type-Options']=='nosniff'
     script=session.get(base+'/assets/app.js',timeout=5)
     assert script.status_code==200 and 'javascript' in script.headers['Content-Type']
@@ -226,6 +347,14 @@ def test_native_host_distributes_prepared_employee_package_only_after_login(serv
     assert download.headers['Content-Type']=='application/zip'
     assert request(service,people,'alice','GET','/api/update/package?sha256=../../config.json').status_code==409
     assert request(service,people,'director','GET','/api/update/info?platform=HostUbuntu').status_code==400
+    package['requires_host_commit']=package['source_commit']
+    status={'packages':{'EmployeeWindows':package},'host_runtime':'rust','host_installed':{'source_commit':'b'*40}}
+    (updates/'status.json').write_text(json.dumps(status),encoding='utf8')
+    assert not request(service,people,'alice','GET','/api/update/info').json()['available']
+    assert request(service,people,'alice','GET',path).status_code==409
+    status['host_installed']['source_commit']=package['source_commit']
+    (updates/'status.json').write_text(json.dumps(status),encoding='utf8')
+    assert request(service,people,'alice','GET','/api/update/info').json()['available']
     (cache/(digest+'.zip')).write_bytes(b'partial')
     assert request(service,people,'alice','GET',path).status_code==503
 
@@ -327,10 +456,39 @@ def test_named_loading_plans_keep_all_preferences_and_are_personal(service,peopl
     for employee in ('bob','manager','director'):
         assert request(service,people,employee,'GET',path).status_code==404
         assert not any(p['id']==plan['id'] for p in request(service,people,employee,'GET','/api/plans').json()['plans'])
-        assert request(service,people,employee,'PUT',path,json={'name':'Чужое изменение','project':project,'revision':plan['revision']}).status_code in (403,409)
+        assert request(service,people,employee,'PUT',path,json={'name':'Чужое изменение','project':project,'revision':plan['revision']}).status_code in (403,404,409)
     changed=request(service,people,'alice','PUT',path,json={'name':'Обновлённая схема','project':project,'revision':plan['revision']})
     assert changed.status_code==200,changed.text
+    version2=changed.json()
+    assert version2['id']!=plan['id'] and version2['series_id']==plan['series_id'] and version2['version_number']==2
+    assert request(service,people,'alice','GET',path).json()['project']==project
     assert request(service,people,'alice','PUT',path,json={'name':'Устаревшее изменение','project':project,'revision':plan['revision']}).status_code==409
+    second='/api/plans/'+version2['id']
+    assert request(service,people,'bob','DELETE',second,json={'revision':version2['revision']}).status_code==404
+    assert request(service,people,'alice','DELETE',second,json={'revision':version2['revision']}).status_code==200
+    assert request(service,people,'alice','GET',second).status_code==404
+    original=request(service,people,'alice','GET',path).json()
+    third=request(service,people,'alice','POST','/api/plans',json={'name':'Следующая версия','project':project,'base_id':original['id'],'revision':original['revision']})
+    assert third.status_code==200,third.text
+    assert third.json()['version_number']==3,'Deleting version 2 must not reuse its number'
+    assert request(service,people,'alice','DELETE',path,json={'revision':0}).status_code==409
+    versions=request(service,people,'alice','GET','/api/plans').json()['plans']
+    assert {p['version_number'] for p in versions if p['series_id']==plan['series_id']}=={1,3}
+
+
+def test_legacy_linked_plan_remains_readable_through_visible_order_only(service,people,company):
+    saved=request(service,people,'alice','POST','/api/plans',json={'name':'Связанная схема','project':{'version':1}})
+    assert saved.status_code==200,saved.text
+    plan=saved.json();path='/api/plans/'+plan['id']
+    assert request(service,people,'manager','GET',path).status_code==404
+    with service[2].transaction(admin=True) as conn:
+        conn.execute('INSERT INTO shipment_orders(id,employee_id,company_id,title,origin,destination,loading_plan_id) VALUES(%s,%s,%s,%s,%s,%s,%s)',(uuid4(),people['alice']['id'],company[0],'Прежняя заявка','Москва','Казань',plan['id']))
+    for employee in ('manager','director'):
+        assert request(service,people,employee,'GET',path).status_code==200
+        assert not any(p['id']==plan['id'] for p in request(service,people,employee,'GET','/api/plans').json()['plans'])
+        assert request(service,people,employee,'DELETE',path,json={'revision':plan['revision']}).status_code==404
+    for employee in ('bob','outside'):
+        assert request(service,people,employee,'GET',path).status_code==404
 
 
 def test_dated_route_quotes_keep_amount_vat_and_employee_scope(service,people):
@@ -371,3 +529,93 @@ def test_legacy_updater_recognizes_native_live_search_and_maintenance_keeps_queu
             assert conn.execute('SELECT status FROM jobs WHERE id=%s',(job,)).fetchone()['status']=='queued'
             conn.execute("UPDATE jobs SET status='stopped',stop_requested=true WHERE id=%s",(job,))
     finally:marker.unlink(missing_ok=True)
+
+def test_deals_lifecycle_and_document_scope(service,people):
+    import base64
+    _,_,db,_=service
+    company,carrier,deal=uuid4(),uuid4(),uuid4()
+    owner=people['alice']['id']
+    with db.transaction(admin=True) as conn:
+        conn.execute("INSERT INTO companies(id,name,payload) VALUES(%s,'Клиент сделки','{}')",(company,))
+        conn.execute("INSERT INTO employee_leads(company_id,employee_id,status) VALUES(%s,%s,'taken')",(company,owner))
+        conn.execute("INSERT INTO employee_clients(company_id,employee_id,origin,destination,cargo) VALUES(%s,%s,'Москва','Тула','Оборудование')",(company,owner))
+        conn.execute("INSERT INTO carriers(id,name,inn,created_by,updated_by) VALUES(%s,'Перевозчик сделки','7700000030',%s,%s)",(carrier,owner,owner))
+    def api(method,path='',body=None,who='alice',expected=200):
+        response=request(service,people,who,method,'/api/deals'+path,json=body) if body is not None else request(service,people,who,method,'/api/deals'+path)
+        assert response.status_code==expected,response.text
+        return response
+    payload={'id':str(deal),'company_id':str(company)}
+    api('POST',body=payload,who='outside',expected=404)
+    api('POST',body=payload)
+    api('POST',body=payload)
+    path='/'+str(deal)
+    assert len(api('GET','?q=Клиент сделки').json()['deals'])==1
+    row=api('GET',path).json()
+    assert row['details']['origin']=='Москва' and row['details']['cargo']=='Оборудование'
+    api('GET',path,who='manager')
+    api('GET',path,who='bob',expected=404)
+    api('POST',path+'/fix',{'revision':row['revision']},expected=422)
+    row=api('POST',path+'/carrier',{'revision':row['revision'],'inn':'7700000030'}).json()
+    assert row['carrier_id']==str(carrier)
+    revision=row['revision']
+    edited={**row['details'],'client_rate':{'amount':'122000','mode':'extract','rate':22},
+      'carrier_rate':{'amount':'83000','mode':'without','rate':0},'driver':'Вымышленный водитель',
+      'driver_phone':'+7 900 000-00-00','truck':'А111АА77','trailer':'ВА111177','edo':True,
+      'origin_point':[55.75583,37.61778],'load_on':'2026-11-30','load_time':'09:15','unload_on':'2026-12-01'}
+    row=api('PATCH',path,{'revision':revision,'details':edited}).json()
+    assert row['details']['delta_net']=='17000.00' and row['details']['delta_gross']=='39000.00'
+    assert row['details']['origin_point']==edited['origin_point'] and row['details']['load_time']=='09:15'
+    api('PATCH',path,{'revision':revision,'stage':'cancelled'},expected=409)
+    license=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP0sAAAAASUVORK5CYII=')
+    doc_id=str(uuid4())
+    doc={'id':doc_id,'name':'Учебный скан.png','base64':base64.b64encode(license).decode(),'side':'carrier'}
+    docs=path+'/documents'
+    assert api('POST',docs,doc).json()['id']==doc_id
+    repeated=api('POST',docs,{**doc,'id':str(uuid4())}).json()
+    assert repeated=={'duplicate':True,'id':doc_id}
+    row=api('PATCH',docs+'/'+doc_id,{'kind':'license'}).json()
+    assert row['documents'][0]['status']=='filed' and row['documents'][0]['extracted']['driver']==edited['driver']
+    assert api('GET',docs+'/'+doc_id).content==license
+    api('GET',docs+'/'+doc_id,who='bob',expected=404)
+    with db.transaction(admin=True) as conn:
+        assert bytes(conn.execute('SELECT content FROM deal_documents WHERE id=%s',(doc_id,)).fetchone()['content'])!=license
+    path_assets='/api/carriers/'+str(carrier)+'/deal-assets'
+    found=request(service,people,'alice','GET',path_assets).json()
+    assert found['documents'][0]['id']==doc_id and found['records'][0]['trailer']==edited['trailer']
+    assert found['documents'][0]['mime']=='image/png' and found['documents'][0]['size_bytes']==len(license)
+    assert request(service,people,'outside','GET',path_assets).json()=={'records':[],'documents':[]}
+    row=api('POST',path+'/fix',{'revision':row['revision']}).json()
+    assert row['stage']=='confirmed' and row['fixed_at']
+    row=api('PATCH',path,{'revision':row['revision'],'stage':'transit','details':{**edited,'origin':'Пермь'}}).json()
+    assert row['details']['origin']=='Москва' and row['stage']=='transit'
+    row=api('PATCH',path,{'revision':row['revision'],'details':{**edited,'destination':'Калуга'},'change_conditions':True}).json()
+    assert row['details']['destination']=='Калуга' and row['fixed_at'] and row['stage']=='transit'
+    for employee,scope,allowed in [('alice','personal',True),('manager','department',True),('director','company',True),('outside','personal',False)]:
+        home=request(service,people,employee,'GET','/api/today')
+        assert home.ok,home.text
+        brief=home.json()['brief']
+        assert brief['scope']==scope and any(t['id']==str(deal) for t in brief['trips'])==allowed
+        assert not any('delta_net' in t or 'documents' in t for t in brief['trips'])
+    named=api('PATCH',path+'/title',{'title':'Поставка оборудования'}).json()
+    assert named['title']=='Поставка оборудования' and len(api('GET','?q=Поставка оборудования').json()['deals'])==1
+    snapshot={'version':2,'trucks':[],'cargo':[],'boxes':[]}
+    assert api('PUT',path+'/loading',{'revision':0,'project':snapshot}).json()['revision']==1
+    assert api('GET',path+'/loading',who='manager').json()['project']==snapshot
+    api('GET',path+'/loading',who='outside',expected=404)
+    api('PUT',path+'/loading',{'revision':0,'project':snapshot},expected=409)
+    assert api('GET','?stage=draft').json()['deals']==[]
+    payment={'id':str(uuid4()),'side':'client','amount':'55000','paid_on':'2026-11-29'}
+    api('POST',path+'/payments',payment)
+    row=api('POST',path+'/payments',payment).json()
+    assert row['paid']['client']=='55000.00' and row['outstanding']['client']=='67000.00' and len(row['payments'])==1
+    def mcp(method,params,who='alice'):
+        r=request(service,people,who,'POST','/api/mcp',json={'jsonrpc':'2.0','id':1,'method':method,'params':params})
+        assert r.status_code==200,r.text
+        return r.json()['result']
+    assert mcp('tools/list',{})['tools'][0]['name']=='Deal'
+    arguments={'action':'create','company_id':str(company),'request_id':str(uuid4()),'title':'Запасной рейс'}
+    params={'name':'Deal','arguments':arguments}
+    assert mcp('tools/call',params,who='outside')['isError']
+    created=mcp('tools/call',params)['structuredContent']
+    assert created['state']=='deal_ready' and created['deal']['title']=='Запасной рейс'
+    assert mcp('tools/call',params)['structuredContent']==created

@@ -8,22 +8,23 @@ def run(*args,**kwargs):return subprocess.run(args,check=True,**kwargs)
 def module(path,name):
     spec=importlib.util.spec_from_file_location(name,path);value=importlib.util.module_from_spec(spec);spec.loader.exec_module(value);return value
 
-def initial_source(initial):
-    for name in ('network','ubuntu','pack'):shutil.copytree(ROOT/name,initial/name,ignore=shutil.ignore_patterns('__pycache__','.runtime'),dirs_exist_ok=True)
+def initial_source(initial, legacy):
+    for name in ('network','ubuntu','pack'):shutil.copytree(legacy/name,initial/name,ignore=shutil.ignore_patterns('__pycache__','.runtime'),dirs_exist_ok=True)
     # The legacy API imports collector/checko/catalog/export modules from the
     # source root before starting. A network-only fixture is not a 1.6.7 install.
-    for source in ROOT.iterdir():
+    for source in legacy.iterdir():
         if source.is_file() and source.suffix in ('.py','.json'):shutil.copy2(source,initial/source.name)
     (initial/'version.json').write_text(json.dumps({'version':'1.6.7','schema':19}))
 def main():
     assert sys.platform=='linux' and os.geteuid()==0 and os.environ.get('GITHUB_ACTIONS')=='true','Expendable Ubuntu CI VM required'
     assert not Path('/etc/nexsearch').exists() and not Path('/opt/nexsearch').exists(),'Existing installation is preserved; refusing acceptance setup'
-    binary=Path(sys.argv[1]).resolve();old_updater=Path(sys.argv[2]).resolve()
+    binary=Path(sys.argv[1]).resolve();legacy=Path(sys.argv[2]).resolve()
+    old_updater=legacy/'ubuntu/updater.py'
     assert binary.is_file() and old_updater.is_file()
     for path in ('/opt/nexsearch/releases/initial','/opt/nexsearch/control/network','/etc/nexsearch','/var/lib/nexsearch/identity','/var/lib/nexsearch-updater','/var/lib/nexsearch-updates/packages','/var/lib/nexsearch-backups'):
         Path(path).mkdir(parents=True)
     initial=Path('/opt/nexsearch/releases/initial')
-    initial_source(initial)
+    initial_source(initial,legacy)
     (initial/'package-info.json').write_text(json.dumps({'version':'1.6.7','schema':19,'source_commit':'old-ci'}))
     Path('/opt/nexsearch/current').symlink_to(initial)
     run('python3','-m','venv','/opt/nexsearch/venv','--system-site-packages')
@@ -37,7 +38,7 @@ def main():
     (initial/'network/client-trust.json').write_text(json.dumps(trust))
     signing=Ed25519PrivateKey.generate();public=signing.public_key().public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo)
     Path('/etc/nexsearch/updates-public.pem').write_bytes(public);(ROOT/'updates-public.pem').write_bytes(public)
-    shutil.copy2(old_updater,'/opt/nexsearch/control/old-updater.py');shutil.copy2(ROOT/'network/updates.py','/opt/nexsearch/control/network/updates.py');Path('/opt/nexsearch/control/network/__init__.py').touch()
+    shutil.copy2(old_updater,'/opt/nexsearch/control/old-updater.py');shutil.copy2(legacy/'network/updates.py','/opt/nexsearch/control/network/updates.py');Path('/opt/nexsearch/control/network/__init__.py').touch()
     password=secrets.token_urlsafe(32);token=secrets.token_urlsafe(32);employee=str(uuid4())
     setup=r'''
 import json,sys,hashlib
@@ -66,7 +67,7 @@ with psycopg.connect('dbname=nexsearch') as c:
         shutil.chown(folder,user='nexsearch',group='nexsearch')
         for path in folder.rglob('*'):shutil.chown(path,user='nexsearch',group='nexsearch')
     Path('/var/lib/nexsearch-backups').chmod(0o700);shutil.chown('/var/lib/nexsearch-backups',user='postgres',group='postgres')
-    unit=Path('/etc/systemd/system/nexsearch.service');unit.write_bytes((ROOT/'ubuntu/nexsearch.service').read_bytes())
+    unit=Path('/etc/systemd/system/nexsearch.service');unit.write_bytes((legacy/'ubuntu/nexsearch.service').read_bytes())
     run('systemctl','daemon-reload');run('systemctl','start','nexsearch')
     old=module(Path('/opt/nexsearch/control/old-updater.py'),'old_update_ci');old.configure_retry_units=lambda:None
     assert old.healthy(),'Initial 1.6.7-compatible host failed'
@@ -93,7 +94,18 @@ with psycopg.connect('dbname=nexsearch') as c:
     carriers=session.get(base+'/api/carriers',headers=headers,timeout=5).json()['carriers'];assert any(c['email']=='fixture@example.org' for c in carriers)
     assert session.get(base+'/api/diagnostics',headers=headers,timeout=5).json()['runtime']=='rust'
     assert session.get(base+'/api/export/carriers',headers=headers,timeout=5).status_code==200
-    print('PASS: original updater -> native systemd host, pinned TLS, old bearer session, preserved carrier and Excel')
+    summary=session.get(base+'/api/today',headers=headers,timeout=5)
+    assert summary.status_code==200 and summary.json()['brief']['trips']==[],summary.text
+    assert 'mail' in summary.json()['brief']
+    packager.build('HostUbuntu',folder,archive,signing,'patch-ci',profile)
+    new.configure_retry_units=lambda:None
+    new.host_install(archive,hashlib.sha256(archive.read_bytes()).hexdigest(),state)
+    assert state['host_runtime']=='rust' and state['host_installed']['source_commit']=='patch-ci'
+    assert state['host_installed']['version']=='2.0.0'
+    assert session.get(base+'/api/me',headers=headers,timeout=5).json()['employee']['id']==employee
+    carriers=session.get(base+'/api/carriers',headers=headers,timeout=5).json()['carriers']
+    assert any(c['email']=='fixture@example.org' for c in carriers)
+    print('PASS: legacy -> native -> same-number patch, pinned TLS, old bearer session, preserved carrier and live summary')
     run('systemctl','stop','nexsearch')
 
 if __name__=='__main__':main()

@@ -39,6 +39,24 @@ fn fresh(row: &Value) -> Value {
     };
     json!({"state":state,"label":label,"age_hours":if row["date_precision"]=="date"{None}else{Some((age.max(0.0)*10.0).round()/10.0)}})
 }
+pub(crate) async fn quotes(
+    tx: &mut db::Tx,
+    actor: uuid::Uuid,
+    from: &str,
+    to: &str,
+    kind: &str,
+) -> Result<Vec<Value>> {
+    let mut rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(q)||jsonb_build_object('description',q.note) FROM route_quotes q WHERE employee_id=$1 AND ($2='' OR origin ILIKE '%'||$2||'%') AND ($3='' OR destination ILIKE '%'||$3||'%') AND ($4='' OR vehicle_type=$4) ORDER BY as_of DESC LIMIT 200").bind(actor).bind(from).bind(to).bind(kind).fetch_all(&mut **tx).await?;
+    let historical:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(q)||jsonb_build_object('origin',o.origin,'destination',o.destination,'carrier_name',ca.name) FROM order_quotes q JOIN shipment_orders o ON o.id=q.order_id LEFT JOIN carriers ca ON ca.id=q.carrier_id WHERE q.employee_id=$1 AND ($2='' OR o.origin ILIKE '%'||$2||'%') AND ($3='' OR o.destination ILIKE '%'||$3||'%') AND ($4='' OR q.vehicle_type=$4) ORDER BY q.as_of DESC LIMIT 200").bind(actor).bind(from).bind(to).bind(kind).fetch_all(&mut **tx).await?;
+    rows.extend(historical);
+    rows.sort_by_key(|v| std::cmp::Reverse(date(&v["as_of"])));
+    rows.truncate(200);
+    for row in &mut rows {
+        row["freshness"] = fresh(row);
+    }
+    Ok(rows)
+}
+
 pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
     if !matches!(c.parts.get(1), Some(&"routes" | &"rates")) {
         return Ok(None);
@@ -142,14 +160,7 @@ pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
             let from = c.query.get("origin").cloned().unwrap_or_default();
             let to = c.query.get("destination").cloned().unwrap_or_default();
             let kind = c.query.get("vehicle_type").cloned().unwrap_or_default();
-            let mut rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(q)||jsonb_build_object('description',q.note) FROM route_quotes q WHERE employee_id=$1 AND ($2='' OR origin ILIKE '%'||$2||'%') AND ($3='' OR destination ILIKE '%'||$3||'%') AND ($4='' OR vehicle_type=$4) ORDER BY as_of DESC LIMIT 200").bind(c.actor.id).bind(&from).bind(&to).bind(&kind).fetch_all(&mut *tx).await?;
-            let historical:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(q)||jsonb_build_object('origin',o.origin,'destination',o.destination,'carrier_name',ca.name) FROM order_quotes q JOIN shipment_orders o ON o.id=q.order_id LEFT JOIN carriers ca ON ca.id=q.carrier_id WHERE q.employee_id=$1 AND ($2='' OR o.origin ILIKE '%'||$2||'%') AND ($3='' OR o.destination ILIKE '%'||$3||'%') AND ($4='' OR q.vehicle_type=$4) ORDER BY q.as_of DESC LIMIT 200").bind(c.actor.id).bind(&from).bind(&to).bind(&kind).fetch_all(&mut *tx).await?;
-            rows.extend(historical);
-            rows.sort_by_key(|v| std::cmp::Reverse(date(&v["as_of"])));
-            rows.truncate(200);
-            for row in &mut rows {
-                row["freshness"] = fresh(row);
-            }
+            let rows = quotes(&mut tx, c.actor.id, &from, &to, &kind).await?;
             json!({"quotes":rows,"automatic_market_provider":false,"message":"Подтверждённые предложения с датой источника. Данные калькуляторов сохраняются сотрудником; дата сохранения не заменяет дату ставки."})
         }
         ("GET", ["api", "routes"]) => {

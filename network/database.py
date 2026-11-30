@@ -30,7 +30,13 @@ class Database:
         with self.transaction(admin=True) as db:
             ready=db.execute("SELECT to_regclass('public.schema_meta') AS ready").fetchone()['ready']
             if ready and db.execute('SELECT 1 FROM schema_meta WHERE version=18').fetchone():
-                if not db.execute('SELECT 1 FROM schema_meta WHERE version=19').fetchone():
+                if (not db.execute('SELECT 1 FROM schema_meta WHERE version=19').fetchone()
+                    or not db.execute("SELECT to_regclass('public.assistant_chat_turns') AS ready").fetchone()['ready']
+                    or not db.execute("SELECT to_regclass('public.deal_documents') AS ready").fetchone()['ready']
+                    or not db.execute("SELECT to_regclass('public.deal_loading') AS ready").fetchone()['ready']
+                    or not db.execute("""SELECT 1 FROM information_schema.columns
+                        WHERE table_schema='public' AND table_name='assistant_chats'
+                        AND column_name='deleted_at'""").fetchone()):
                     db.execute(Path(__file__).with_name('schema19.sql').read_text(encoding='utf-8'))
                 return
             if ready and db.execute('SELECT 1 FROM schema_meta WHERE version=17').fetchone():
