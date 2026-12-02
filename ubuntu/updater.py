@@ -63,8 +63,39 @@ def configure_retry_units():
  if changed or not stamp.exists():
   run('systemctl','enable','--now','nexsearch-update.timer','nexsearch-update-retry.timer');stamp.write_text('1')
 
-def retry_needed(state):
+def host_retry_needed(state):
  return bool(state.get('host_deferred') or state.get('error') or (PACKAGES/'maintenance.json').exists() or native_pending())
+
+def pending_office_commit(state):
+ try:
+  metadata=json.loads((BASE/'current/package-info.json').read_text())
+  commit=metadata['source_commit']
+ except (OSError,ValueError,TypeError,KeyError):return None
+ if metadata.get('office_tunnel_auto') is not True or not isinstance(commit,str) or not commit:
+  return None
+ office=state.get('office_tunnel',{})
+ return None if office.get('source_commit')==commit and office.get('status')=='connected' else commit
+
+def retry_needed(state):
+ return host_retry_needed(state) or pending_office_commit(state) is not None
+
+def connect_office(state):
+ commit=pending_office_commit(state)
+ if not commit or native_pending() or state.get('host_deferred') or (PACKAGES/'maintenance.json').exists():
+  return
+ installer=BASE/'current/ubuntu/tunnel/install-from-cache.py'
+ from datetime import datetime,timezone
+ office={'source_commit':commit,'checked_at':datetime.now(timezone.utc).isoformat()}
+ try:
+  run('systemctl','is-active','--quiet','nexsearch.service')
+  run(str(BASE/'venv/bin/python'),str(installer),'--replace-tunnel',timeout=140)
+ except (OSError,subprocess.CalledProcessError,subprocess.TimeoutExpired) as error:
+  office.update(status='pending',message='Удалённый доступ ожидает подключения. Повтор через 5 минут.',error=type(error).__name__)
+  print(office['message'],flush=True)
+ else:
+  office.update(status='connected',message='Удалённый доступ проверен.')
+  print(office['message'],flush=True)
+ state['office_tunnel']=office
 
 def native_pending():
  try:
@@ -158,7 +189,11 @@ def main():
  except (OSError,ValueError):state={'packages':{}}
  configure_retry_units()
  if '--configure-schedule' in sys.argv:return
- if '--retry' in sys.argv and not retry_needed(state):return
+ if '--retry' in sys.argv and not host_retry_needed(state):
+  if pending_office_commit(state) is not None:
+   connect_office(state)
+   atomic(path,state)
+  return
  from datetime import datetime,timezone
  state.update(checked_at=datetime.now(timezone.utc).isoformat(),schedule='10:00 Europe/Moscow',message='Проверяем GitHub')
  try:
@@ -183,5 +218,7 @@ def main():
  except Exception as error:
   (PACKAGES/'maintenance.json').unlink(missing_ok=True)
   state.update(message='Обновление не завершено; рабочая версия сохранена',error=type(error).__name__);audit('update.failed',{'error':type(error).__name__});raise
- finally:atomic(path,state)
+ finally:
+  try:connect_office(state)
+  finally:atomic(path,state)
 if __name__=='__main__':main()

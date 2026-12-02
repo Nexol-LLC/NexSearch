@@ -28,13 +28,15 @@ cat /opt/nexsearch/current/package-info.json
 sudo systemctl is-active nexsearch
 ```
 
-Когда установлен нужный патч и шлюз уже доступен, выполнить:
+После успешного запуска NexSearch обновлятор сам проверяет подпись вложенного комплекта, расшифровывает его с помощью ключа офиса и запускает туннель. Если на хосте был старый туннель, переключение выполняется с проверкой нового адреса и возможностью восстановления старой службы. При ошибке основная программа продолжает работать в локальной сети. Таймер повторяет подключение каждые пять минут.
 
 ```bash
-sudo /opt/nexsearch/venv/bin/python /opt/nexsearch/current/ubuntu/tunnel/install-from-cache.py
+sudo systemctl status nexsearch-tunnel-office --no-pager
+sudo journalctl -u nexsearch-update-retry.service -n 40 --no-pager
+sudo python3 -c 'from pathlib import Path; import json; print(json.loads(Path("/var/lib/nexsearch-updates/status.json").read_text()).get("office_tunnel", {}))'
 ```
 
-Если установлена прежняя активная служба туннеля, выполнить эту же команду с `--replace-tunnel`. Сначала проверяются сертификат офисного хоста и доступность нового шлюза. Если новый туннель не проходит сквозную проверку, установщик восстанавливает прежнюю конфигурацию и запускает прежнюю службу.
+Статус `connected` означает, что офисный хост подтвердил доступ через публичный адрес с проверкой сертификата и идентификатора NexSearch. Для старого установленного пакета остаётся доступен ручной запуск `sudo /opt/nexsearch/venv/bin/python /opt/nexsearch/current/ubuntu/tunnel/install-from-cache.py --replace-tunnel`.
 
 ## 3. Проверить подключение сотрудников
 

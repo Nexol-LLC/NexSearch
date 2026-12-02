@@ -12,9 +12,22 @@ if [ ! -x "$python_bin" ]; then
   echo 'Existing NexSearch office host not found at /opt/nexsearch. Nothing changed.'
   exit 1
 fi
+exec 9>/run/lock/nexsearch-office-connect.lock
+flock -w 15 9
 private_dir="$(mktemp -d /var/tmp/nexsearch-office-connect.XXXXXXXX)"
 trap 'rm -rf -- "$private_dir"' EXIT
 "$python_bin" "$bundle_dir/envelope.py" --envelope "$bundle_dir/office-tunnel.signed.json" \
   --output "$private_dir"
+if [ -n "${NEXSEARCH_OFFICE_EXPECTED_PROFILE:-}" ]; then
+  "$python_bin" - "$NEXSEARCH_OFFICE_EXPECTED_PROFILE" "$private_dir/internet-access.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+expected, bundled = (json.loads(Path(path).read_text(encoding="utf-8")) for path in sys.argv[1:])
+if bundled != expected:
+    raise SystemExit("Профиль офисного туннеля не совпадает с профилем обновления.")
+PY
+fi
 cp -- "$bundle_dir/frp_0.71.1_linux_amd64.tar.gz" "$private_dir/"
 bash "$private_dir/connect-office.sh" "$@"

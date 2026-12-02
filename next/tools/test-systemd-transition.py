@@ -1,6 +1,6 @@
 """Acceptance on an expendable GitHub Ubuntu VM ONLY. Never run on an office host."""
 from pathlib import Path
-import hashlib,importlib.util,json,os,secrets,shutil,subprocess,sys,time
+import hashlib,importlib.util,json,os,secrets,shutil,subprocess,sys,time,zipfile
 from uuid import uuid4
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -97,15 +97,46 @@ with psycopg.connect('dbname=nexsearch') as c:
     summary=session.get(base+'/api/today',headers=headers,timeout=5)
     assert summary.status_code==200 and summary.json()['brief']['trips']==[],summary.text
     assert 'mail' in summary.json()['brief']
-    packager.build('HostUbuntu',folder,archive,signing,'patch-ci',profile)
+    internet=ROOT/'deployment/internet-access.json'
+    internet.write_text(json.dumps({**trust,'version':1,'url':'https://office-ci.example.org'}))
+    connector=folder/'office-connect.zip'
+    failure_gate=Path('/var/lib/nexsearch-updater/allow-office-connection-ci')
+    success_marker=Path('/var/lib/nexsearch-updater/office-connection-ci')
+    script=('#!/bin/bash\nset -eu\n'
+            'systemctl is-active --quiet nexsearch.service\n'
+            'test -f "$NEXSEARCH_OFFICE_EXPECTED_PROFILE"\n'
+            f'test -f {failure_gate}\n'
+            f'touch {success_marker}\n').encode()
+    manifest=json.dumps({'role':'OfficeTunnel','version':'2.0.0','source_commit':'patch-ci','schema':19,
+                         'files':{'OfficeTunnel/connect-office.sh':hashlib.sha256(script).hexdigest()}}).encode()
+    with zipfile.ZipFile(connector,'w') as package:
+        package.writestr('release.json',manifest);package.writestr('release.sig',signing.sign(manifest))
+        package.writestr('OfficeTunnel/connect-office.sh',script)
+    packager.build('HostUbuntu',folder,archive,signing,'patch-ci',profile,office_package=connector)
     new.configure_retry_units=lambda:None
     new.host_install(archive,hashlib.sha256(archive.read_bytes()).hexdigest(),state)
     assert state['host_runtime']=='rust' and state['host_installed']['source_commit']=='patch-ci'
     assert state['host_installed']['version']=='2.0.0'
+    status=Path('/var/lib/nexsearch-updates/status.json')
+    new.atomic(status,state)
+    original_argv=sys.argv
+    def unexpected_fetch(_):
+        raise AssertionError('Office retry reached GitHub')
+    try:
+        sys.argv=['updater.py','--retry']
+        new.fetch_updates=unexpected_fetch
+        new.main()
+        assert json.loads(status.read_text())['office_tunnel']['status']=='pending'
+        assert not success_marker.exists()
+        assert session.get(base+'/api/me',headers=headers,timeout=5).ok
+        failure_gate.touch()
+        new.main()
+        assert json.loads(status.read_text())['office_tunnel']['status']=='connected' and success_marker.is_file()
+    finally:sys.argv=original_argv
     assert session.get(base+'/api/me',headers=headers,timeout=5).json()['employee']['id']==employee
     carriers=session.get(base+'/api/carriers',headers=headers,timeout=5).json()['carriers']
     assert any(c['email']=='fixture@example.org' for c in carriers)
-    print('PASS: legacy -> native -> same-number patch, pinned TLS, old bearer session, preserved carrier and live summary')
+    print('PASS: legacy -> native -> same-number patch, persistent data and independent signed office connection retry')
     run('systemctl','stop','nexsearch')
 
 if __name__=='__main__':main()
