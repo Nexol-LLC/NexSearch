@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use nexsearch_compute::{CpuInfo, Engine};
-use nexsearch_core::{company::*, mailbox::Message, preferences::*, recommendation::*};
+use nexsearch_core::{company::*, mailbox::Message, preferences::*};
 use nexsearch_jobs::{Cancellation, Coordinator, JobError};
 use serde::Serialize;
 use std::io::Write;
@@ -113,68 +113,6 @@ fn search_preview(
         .take(criteria.count as usize)
         .cloned()
         .collect())
-}
-#[derive(Serialize)]
-struct Suggested {
-    company: Company,
-    employee: Employee,
-    score: f64,
-    reasons: Vec<String>,
-}
-#[tauri::command]
-async fn recommend_preview(state: State<'_, AppState>) -> Result<Vec<Suggested>, String> {
-    let (companies, employees) = {
-        let s = state.preview.lock().map_err(|_| "Состояние недоступно")?;
-        (s.companies.clone(), s.employees.clone())
-    };
-    let engine = state.engine.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut metadata = vec![];
-        let mut rows = vec![];
-        for company in companies {
-            for employee in employees.iter().filter(|e| e.role == Role::Logistician) {
-                let profile = WorkProfile {
-                    industries: vec![
-                        if employee.id == Uuid::from_u128(2) {
-                            "Техника"
-                        } else {
-                            "Продукты"
-                        }
-                        .into(),
-                    ],
-                    regions: vec!["Москва".into()],
-                    routes: vec!["Москва — Казань".into()],
-                    available_capacity: 10,
-                };
-                if let Some(r) = recommend(&company, employee, &profile) {
-                    let features = vec![
-                        f64::from(profile.industries.contains(&company.industry)),
-                        f64::from(profile.regions.contains(&company.region)),
-                        f64::from(company.routes.iter().any(|r| profile.routes.contains(r))),
-                    ];
-                    rows.push(features);
-                    metadata.push((company.clone(), employee.clone(), r.reasons));
-                }
-            }
-        }
-        let scores = engine
-            .score(&[40., 25., 30.], &rows)
-            .map_err(|_| "Не удалось рассчитать рекомендации".to_owned())?;
-        let mut output: Vec<_> = metadata
-            .into_iter()
-            .zip(scores)
-            .map(|((company, employee, reasons), score)| Suggested {
-                company,
-                employee,
-                score,
-                reasons,
-            })
-            .collect();
-        output.sort_by(|a, b| b.score.total_cmp(&a.score));
-        Ok(output)
-    })
-    .await
-    .map_err(|_| "Расчёт прерван".to_owned())?
 }
 #[tauri::command]
 fn claim_preview(state: State<AppState>, company_id: Uuid) -> Result<(), String> {
@@ -419,7 +357,6 @@ fn main() {
             bootstrap,
             save_preferences,
             search_preview,
-            recommend_preview,
             claim_preview,
             add_task_preview,
             transfer_preview,

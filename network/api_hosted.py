@@ -17,6 +17,11 @@ def create_app(*args,**kwargs):
  def update_state():
   try:return json.loads(Path(os.environ.get('NEXSEARCH_UPDATE_STATE','/var/lib/nexsearch-updates/status.json')).read_text(encoding='utf-8'))
   except (OSError,ValueError):return {'status':'not_configured','branches':{}}
+ def employee_package(state,platform):
+  package=state.get('packages',{}).get(platform)
+  if package and package.get('requires_host_commit'):
+   return None
+  return package
  @app.get('/api/host/status')
  def host_status(request:Request,user=Depends(employee)):
   memory=psutil.virtual_memory();disk=psutil.disk_usage(os.environ.get('NEXOL_HOME','/var/lib/nexsearch'))
@@ -25,13 +30,13 @@ def create_app(*args,**kwargs):
  @app.get('/api/update/info')
  def update_info(platform:str='EmployeeWindows',user=Depends(employee)):
   if platform not in ('EmployeeWindows','EmployeeMac'):raise HTTPException(400,'Неизвестная платформа')
-  state=update_state();package=state.get('packages',{}).get(platform)
+  state=update_state();package=employee_package(state,platform)
   if not package:return {'available':False,'branch':'employe','checked_at':state.get('checked_at'),'status':state.get('status','not_configured')}
   return {'available':True,'branch':'employe','checked_at':state.get('checked_at'),**{k:package[k] for k in ('version','source_commit','sha256','size_bytes')}}
  @app.get('/api/update/package')
  def update_package(platform:str='EmployeeWindows',sha256:str='',user=Depends(employee)):
   if platform not in ('EmployeeWindows','EmployeeMac'):raise HTTPException(400,'Неизвестная платформа')
-  state=update_state();package=state.get('packages',{}).get(platform)
+  state=update_state();package=employee_package(state,platform)
   if not package or package.get('sha256')!=sha256:raise HTTPException(409,'Комплект изменился; проверьте обновления снова')
   root=Path(os.environ.get('NEXSEARCH_UPDATE_PACKAGES','/var/lib/nexsearch-updates/packages')).resolve();file=(root/(package['sha256']+'.zip')).resolve()
   if not file.is_relative_to(root) or not file.is_file():raise HTTPException(503,'Комплект ещё загружается')

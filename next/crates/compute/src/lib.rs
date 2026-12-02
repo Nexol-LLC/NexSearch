@@ -2,7 +2,6 @@
 //! Runtime-dispatched numerical scoring. No global target-cpu=native or AVX flags.
 use rayon::{ThreadPool, ThreadPoolBuilder, prelude::*};
 use serde::Serialize;
-pub mod learning;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

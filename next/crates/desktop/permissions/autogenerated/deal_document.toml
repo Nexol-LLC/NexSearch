@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-deal-document"
+description = "Enables the deal_document command without any pre-configured scope."
+commands.allow = ["deal_document"]
+
+[[permission]]
+identifier = "deny-deal-document"
+description = "Denies the deal_document command without any pre-configured scope."
+commands.deny = ["deal_document"]

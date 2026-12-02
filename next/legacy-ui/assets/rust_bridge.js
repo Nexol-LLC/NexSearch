@@ -2,11 +2,6 @@
 (()=>{
  'use strict';
  const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args),originalFetch=window.fetch.bind(window);
- document.addEventListener('DOMContentLoaded',()=>{
-  document.title='NexSearch 2.0';
-  const brand=document.querySelector('.brand small');if(brand)brand.textContent='версия 2.0';
-  const mark=document.querySelector('.auth-card .eyebrow');if(mark)mark.textContent='NEXSEARCH · 2.0';
- });
  window.fetch=async(input,options={})=>{
   const request=input instanceof Request?input:null,url=new URL(request?.url||String(input),location.href);
   if(url.origin!==location.origin||!url.pathname.startsWith('/api/'))return originalFetch(input,options);
@@ -30,6 +25,7 @@
   back:()=>invoke('service_back'),reload:()=>invoke('service_reload'),
   copy:text=>invoke('copy_text',{text:String(text)}),
   saveFile:(bytes,name)=>invoke('save_file',{bytes:Array.from(bytes),name}),
+  revealDealDocument:(deal,document)=>invoke('deal_document',{deal,document}),
   exportXlsx:(bytes,name)=>invoke('save_file',{bytes:Array.from(bytes),name}),
   exportPdf:(html,name)=>invoke('export_pdf',{html,name}),
   quit:()=>invoke('quit_app'),notify:value=>invoke('notify_employee',{value}),clearNotifications:()=>invoke('notifications_clear'),onNotification:handler=>window.__TAURI__.event.listen('nexsearch:notification',event=>handler(event.payload)).catch(()=>{})

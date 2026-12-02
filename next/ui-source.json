@@ -1,13 +1,153 @@
 {
   "baseline_version": "1.6.7",
-  "reference_commit": "d4d0ac2628f89ee5b311d5d573f2260bf91bcb88",
+  "reference_commit": "f94449ff59fb076366750843b5cf8e8d196bf7f1",
   "source": "current working tree; confirmed mail fixes included",
   "files": [
     {
+      "source": "network/web/assistant_workspace.js",
+      "destination": "assets/assistant_workspace.js",
+      "source_sha256": "aadb27677e22f9d2228d9e37512e4ba20ebbf5a14f8880eed3594c5299c70364",
+      "sha256": "aadb27677e22f9d2228d9e37512e4ba20ebbf5a14f8880eed3594c5299c70364",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/deal_map.js",
+      "destination": "assets/deal_map.js",
+      "source_sha256": "6c9575f4f0e7d853558008353757bb189bceadac33ee941b15c57fd812c5e63b",
+      "sha256": "6c9575f4f0e7d853558008353757bb189bceadac33ee941b15c57fd812c5e63b",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/deal_map_frame.html",
+      "destination": "assets/deal_map_frame.html",
+      "source_sha256": "6b1da39a660cee6d5a2f75fa2c4a3a413d06654beecda12441579b0687b36039",
+      "sha256": "6b1da39a660cee6d5a2f75fa2c4a3a413d06654beecda12441579b0687b36039",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/deal_map_frame.js",
+      "destination": "assets/deal_map_frame.js",
+      "source_sha256": "715979a782fd5ed3e0240474bcbe4d7885795324cbd32e501ff76bb66ed38b92",
+      "sha256": "715979a782fd5ed3e0240474bcbe4d7885795324cbd32e501ff76bb66ed38b92",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/deal_workspace.css",
+      "destination": "assets/deal_workspace.css",
+      "source_sha256": "2b73e4a4d297bf4da8006ddb8eeadf9a13187a844190c896db0b81178cb17631",
+      "sha256": "2b73e4a4d297bf4da8006ddb8eeadf9a13187a844190c896db0b81178cb17631",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/deal_workspace.js",
+      "destination": "assets/deal_workspace.js",
+      "source_sha256": "6f95a54b16e19a6840f1b78e82fed3240dfe5d4b5945a3554438223c442da36d",
+      "sha256": "6f95a54b16e19a6840f1b78e82fed3240dfe5d4b5945a3554438223c442da36d",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/task_workspace.css",
+      "destination": "assets/task_workspace.css",
+      "source_sha256": "30eae4e696a14326a798b1979f0cb5bea393974e16e9b95866ab719cf8e1df21",
+      "sha256": "30eae4e696a14326a798b1979f0cb5bea393974e16e9b95866ab719cf8e1df21",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/task_workspace.js",
+      "destination": "assets/task_workspace.js",
+      "source_sha256": "fbb58d8fa3bb080ee4b5e743bc7c7fa44fe116b9061bbc82fd7876b0106f680c",
+      "sha256": "fbb58d8fa3bb080ee4b5e743bc7c7fa44fe116b9061bbc82fd7876b0106f680c",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/today_brief.css",
+      "destination": "assets/today_brief.css",
+      "source_sha256": "677aa51ae68cc5629fae8afcc66fdfc3d66b8aa7f527c2b5c2a1c6e967adfe43",
+      "sha256": "677aa51ae68cc5629fae8afcc66fdfc3d66b8aa7f527c2b5c2a1c6e967adfe43",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/today_brief.js",
+      "destination": "assets/today_brief.js",
+      "source_sha256": "d22ec504d6fb3164fcb53908f79bdf60d57b91c4d207b87ae55d31585f9541d3",
+      "sha256": "d22ec504d6fb3164fcb53908f79bdf60d57b91c4d207b87ae55d31585f9541d3",
+      "adaptation": null
+    },
+    {
+      "source": "pack/docs/trailers/page-2.png",
+      "destination": "pack/docs/trailers/page-2.png",
+      "source_sha256": "c49340d1041eb73924acac652771866318d63cdf55bd2bedc45e173da9b7ea2f",
+      "sha256": "c49340d1041eb73924acac652771866318d63cdf55bd2bedc45e173da9b7ea2f",
+      "adaptation": null
+    },
+    {
+      "source": "pack/docs/trailers/page-3.png",
+      "destination": "pack/docs/trailers/page-3.png",
+      "source_sha256": "b5ec7a3c99847abeea1db7398d44486055cc93393f9a948aefaba3906dcc4054",
+      "sha256": "b5ec7a3c99847abeea1db7398d44486055cc93393f9a948aefaba3906dcc4054",
+      "adaptation": null
+    },
+    {
+      "source": "pack/docs/trailers/page-4.png",
+      "destination": "pack/docs/trailers/page-4.png",
+      "source_sha256": "3fb262a22379c1f6529e39e2b3835eb6af308c400881addcbf560d216657bc65",
+      "sha256": "3fb262a22379c1f6529e39e2b3835eb6af308c400881addcbf560d216657bc65",
+      "adaptation": null
+    },
+    {
+      "source": "pack/docs/trailers/page-5.png",
+      "destination": "pack/docs/trailers/page-5.png",
+      "source_sha256": "a1c24f552d4af0cfa80e9504aafe7fdea5675a1cb91e613e2050a89a2dfbf864",
+      "sha256": "a1c24f552d4af0cfa80e9504aafe7fdea5675a1cb91e613e2050a89a2dfbf864",
+      "adaptation": null
+    },
+    {
+      "source": "pack/docs/trailers/page-6.png",
+      "destination": "pack/docs/trailers/page-6.png",
+      "source_sha256": "f88cd066709c1dae772ebb960d0e99553d9be8d079463669421156fdcae23845",
+      "sha256": "f88cd066709c1dae772ebb960d0e99553d9be8d079463669421156fdcae23845",
+      "adaptation": null
+    },
+    {
+      "source": "pack/docs/trailers/page-7.png",
+      "destination": "pack/docs/trailers/page-7.png",
+      "source_sha256": "2c2ea79fd46125b3549c44c7acf720e1e1324c940951d81b40cc81ee5d52e038",
+      "sha256": "2c2ea79fd46125b3549c44c7acf720e1e1324c940951d81b40cc81ee5d52e038",
+      "adaptation": null
+    },
+    {
+      "source": "pack/docs/trailers/page-8.png",
+      "destination": "pack/docs/trailers/page-8.png",
+      "source_sha256": "24d9771847bcbb9c7d361bf738776597676a56e4d5104025d83f17e8525ca632",
+      "sha256": "24d9771847bcbb9c7d361bf738776597676a56e4d5104025d83f17e8525ca632",
+      "adaptation": null
+    },
+    {
+      "source": "pack/docs/trailers/page-9.png",
+      "destination": "pack/docs/trailers/page-9.png",
+      "source_sha256": "94401b88f75b019c30dc791d7933c86a1f81f71623c1974860f4f2eba80a980e",
+      "sha256": "94401b88f75b019c30dc791d7933c86a1f81f71623c1974860f4f2eba80a980e",
+      "adaptation": null
+    },
+    {
+      "source": "pack/src/editor21.css",
+      "destination": "pack/src/editor21.css",
+      "source_sha256": "0c3c350edd0009ad4d00912d5c2719b03c1694a52853b6ab0e7e4054d2fec052",
+      "sha256": "0c3c350edd0009ad4d00912d5c2719b03c1694a52853b6ab0e7e4054d2fec052",
+      "adaptation": null
+    },
+    {
+      "source": "pack/src/editor21.js",
+      "destination": "pack/src/editor21.js",
+      "source_sha256": "f9b2509944f529fcd780baafe31b26290a65462eb7b85a2d2222b788d307f643",
+      "sha256": "f9b2509944f529fcd780baafe31b26290a65462eb7b85a2d2222b788d307f643",
+      "adaptation": null
+    },
+    {
       "source": "network/web/app.js",
       "destination": "assets/app.js",
-      "source_sha256": "5655d9797f268112fbc69c5dd6a7d55d083efe3eb067df0b8c0462ff101a500a",
-      "sha256": "5655d9797f268112fbc69c5dd6a7d55d083efe3eb067df0b8c0462ff101a500a",
+      "source_sha256": "5bc00a28a9d46c64435d1bf7b6e22531473a6c5479ebd07b334e681b915c229a",
+      "sha256": "5bc00a28a9d46c64435d1bf7b6e22531473a6c5479ebd07b334e681b915c229a",
       "adaptation": null
     },
     {
@@ -48,15 +188,15 @@
     {
       "source": "network/web/customer_workspace.css",
       "destination": "assets/customer_workspace.css",
-      "source_sha256": "a8aba002074bdbeccccd69c8ee565a818304fc0f11ff4f4e7de31cc2c1b55d6c",
-      "sha256": "a8aba002074bdbeccccd69c8ee565a818304fc0f11ff4f4e7de31cc2c1b55d6c",
+      "source_sha256": "33133d42f3087deed8c1ecb5a7631f826eaba0bb605fb4055d507a0d6620d764",
+      "sha256": "33133d42f3087deed8c1ecb5a7631f826eaba0bb605fb4055d507a0d6620d764",
       "adaptation": null
     },
     {
       "source": "network/web/customer_workspace.js",
       "destination": "assets/customer_workspace.js",
-      "source_sha256": "cc44392596ecb8f3f611a2e77cbac78b2c06add502730f143afb822855dd7677",
-      "sha256": "cc44392596ecb8f3f611a2e77cbac78b2c06add502730f143afb822855dd7677",
+      "source_sha256": "736a361938387ca760d7f482481c6f92aeb5befb49f1f06a388da9d5bad42ac5",
+      "sha256": "736a361938387ca760d7f482481c6f92aeb5befb49f1f06a388da9d5bad42ac5",
       "adaptation": null
     },
     {
@@ -69,15 +209,15 @@
     {
       "source": "network/web/index.html",
       "destination": "index.html",
-      "source_sha256": "599313aecce85f6bcb2c301b77085ea455eb0dd44f23ca0288ec2e888c61aff2",
-      "sha256": "f1159079131c3ad1f6d64cc2574a5e38dcddaeb865f66d77c8a1ecc7d6a0ecad",
+      "source_sha256": "1fd058028a37307d9bfcf61f7e0d8f3ec2bd6e8835c2be4e0df1fb46df34b1d8",
+      "sha256": "2f93e08a768c45e537d5b13d65e9d90338b04fdb0630b31e81ae9589a1750a35",
       "adaptation": "Rust bridge and separate 2.0 additions; original scripts and styles retained"
     },
     {
       "source": "network/web/index13.html",
       "destination": "assets/index13.html",
-      "source_sha256": "e31c881590be262defe1061868d2b3e3c65018ea6eaafd03e0d5b823828da727",
-      "sha256": "e31c881590be262defe1061868d2b3e3c65018ea6eaafd03e0d5b823828da727",
+      "source_sha256": "78f21256e3e008846753c71785adc8e2fff74eee4365449df90b581198301d8d",
+      "sha256": "78f21256e3e008846753c71785adc8e2fff74eee4365449df90b581198301d8d",
       "adaptation": null
     },
     {
@@ -97,15 +237,15 @@
     {
       "source": "network/web/mail163.css",
       "destination": "assets/mail163.css",
-      "source_sha256": "8390cc35e49dc6d04d7788ee0d5a0a3656624ec35e4c28bbe11641ff0a566787",
-      "sha256": "8390cc35e49dc6d04d7788ee0d5a0a3656624ec35e4c28bbe11641ff0a566787",
+      "source_sha256": "89b5bc40cb6b999d0021391e5a7f76a2a7854ff530b8e5540d3078759bca77e3",
+      "sha256": "89b5bc40cb6b999d0021391e5a7f76a2a7854ff530b8e5540d3078759bca77e3",
       "adaptation": null
     },
     {
       "source": "network/web/mail163.js",
       "destination": "assets/mail163.js",
-      "source_sha256": "bda1ae614bc3b5a1e30141dbc1d4ed59cefdeb7fb72910e383ab3042c53369be",
-      "sha256": "bda1ae614bc3b5a1e30141dbc1d4ed59cefdeb7fb72910e383ab3042c53369be",
+      "source_sha256": "0a1b2a6d120d4419f8406a468d79b65294f5aa034bc17092983ee98047470d60",
+      "sha256": "0a1b2a6d120d4419f8406a468d79b65294f5aa034bc17092983ee98047470d60",
       "adaptation": null
     },
     {
@@ -118,8 +258,8 @@
     {
       "source": "network/web/mail_workspace16.js",
       "destination": "assets/mail_workspace16.js",
-      "source_sha256": "a11d773e10dc73ab52d07f15c8036f0b65aacb6bacbf2e265cc32d19fec44cea",
-      "sha256": "a11d773e10dc73ab52d07f15c8036f0b65aacb6bacbf2e265cc32d19fec44cea",
+      "source_sha256": "010789e0a7c3753e668b24c16e091d0347039b345ebdf0fc988db0028896cb3b",
+      "sha256": "010789e0a7c3753e668b24c16e091d0347039b345ebdf0fc988db0028896cb3b",
       "adaptation": null
     },
     {
@@ -132,15 +272,15 @@
     {
       "source": "network/web/services14.js",
       "destination": "assets/services14.js",
-      "source_sha256": "c394389925948a95b4c92a13711a4ccf22778a6f8e4b21c7f0b1138e46aeba3d",
-      "sha256": "c394389925948a95b4c92a13711a4ccf22778a6f8e4b21c7f0b1138e46aeba3d",
+      "source_sha256": "c7372ba751798aac684af8417cec9c7f1fef161bf855587b663e5eab6fb640cf",
+      "sha256": "c7372ba751798aac684af8417cec9c7f1fef161bf855587b663e5eab6fb640cf",
       "adaptation": null
     },
     {
       "source": "network/web/settings_hosted.js",
       "destination": "assets/settings_hosted.js",
-      "source_sha256": "51b6a8b3f4c22605c1af63c056e073b8449671772b52f0c98ef1621ba61fd8ea",
-      "sha256": "51b6a8b3f4c22605c1af63c056e073b8449671772b52f0c98ef1621ba61fd8ea",
+      "source_sha256": "d9dd9998b83f3f47b513b039e48d226218d146602d24e7f9ad96bd96ff7735c8",
+      "sha256": "d9dd9998b83f3f47b513b039e48d226218d146602d24e7f9ad96bd96ff7735c8",
       "adaptation": null
     },
     {
@@ -174,15 +314,15 @@
     {
       "source": "network/web/workspace14.css",
       "destination": "assets/workspace14.css",
-      "source_sha256": "11f1cf83a889b021b854f5116c382a763fcf8737448e1534457d21e8f3834745",
-      "sha256": "11f1cf83a889b021b854f5116c382a763fcf8737448e1534457d21e8f3834745",
+      "source_sha256": "db2221fe9d9389fa404f5e852b535450d2ebbb307489f26d42de4762c4ff4b54",
+      "sha256": "db2221fe9d9389fa404f5e852b535450d2ebbb307489f26d42de4762c4ff4b54",
       "adaptation": null
     },
     {
       "source": "network/web/workspace14.js",
       "destination": "assets/workspace14.js",
-      "source_sha256": "0e9e51141d928dd290a7e496ed681ba58718e420cf83487e2f663005c6446579",
-      "sha256": "0e9e51141d928dd290a7e496ed681ba58718e420cf83487e2f663005c6446579",
+      "source_sha256": "dc281658881bcb3523755abcccc795fd6cd6dd49caf3e2b9354208baa72449ff",
+      "sha256": "dc281658881bcb3523755abcccc795fd6cd6dd49caf3e2b9354208baa72449ff",
       "adaptation": null
     },
     {
@@ -270,10 +410,17 @@
       "adaptation": null
     },
     {
+      "source": "pack/docs/trailers.pdf",
+      "destination": "pack/docs/trailers.pdf",
+      "source_sha256": "a2e8c265a3493996c0f47092f8de460683e0235563abe46a01ead298eac44dae",
+      "sha256": "a2e8c265a3493996c0f47092f8de460683e0235563abe46a01ead298eac44dae",
+      "adaptation": null
+    },
+    {
       "source": "pack/index.html",
       "destination": "pack/index.html",
-      "source_sha256": "9d3ce6a3705d32a892d5cfd68e3d92c8b3fd15a335d0a55802bf3e26fe89b2c7",
-      "sha256": "9d3ce6a3705d32a892d5cfd68e3d92c8b3fd15a335d0a55802bf3e26fe89b2c7",
+      "source_sha256": "a929ba8f50c78cfb0d5ced1ad3e2974987be4bd971befb587ae34b4c14e9bbe3",
+      "sha256": "a929ba8f50c78cfb0d5ced1ad3e2974987be4bd971befb587ae34b4c14e9bbe3",
       "adaptation": null
     },
     {
@@ -286,8 +433,8 @@
     {
       "source": "pack/src/app.js",
       "destination": "pack/src/app.js",
-      "source_sha256": "c4cad76e5771cd07f4c483b6963a4fd8221d7cfd40de95a4bc5e05d568aab893",
-      "sha256": "c4cad76e5771cd07f4c483b6963a4fd8221d7cfd40de95a4bc5e05d568aab893",
+      "source_sha256": "634195fd4b97339787cf77bfcdbc9acac90a215346894dea9bda233cadf44c3f",
+      "sha256": "634195fd4b97339787cf77bfcdbc9acac90a215346894dea9bda233cadf44c3f",
       "adaptation": null
     },
     {
@@ -321,8 +468,8 @@
     {
       "source": "pack/src/controls14.js",
       "destination": "pack/src/controls14.js",
-      "source_sha256": "6e4c0759e07bd4a59f5ae839d0a2191917fc411f33b7a8ea11aaf3e6c0dc26a4",
-      "sha256": "6e4c0759e07bd4a59f5ae839d0a2191917fc411f33b7a8ea11aaf3e6c0dc26a4",
+      "source_sha256": "2e34670a4219e3de23433d6b1e97d9b7ff15b65a6316d8a5dcbe36cce2fb80d2",
+      "sha256": "2e34670a4219e3de23433d6b1e97d9b7ff15b65a6316d8a5dcbe36cce2fb80d2",
       "adaptation": null
     },
     {
@@ -356,8 +503,8 @@
     {
       "source": "pack/src/network-plans.js",
       "destination": "pack/src/network-plans.js",
-      "source_sha256": "477b163e0cc7ce990ebf073e76fd6afbd81845ab8f5435729d4b63ae9f39ffd8",
-      "sha256": "477b163e0cc7ce990ebf073e76fd6afbd81845ab8f5435729d4b63ae9f39ffd8",
+      "source_sha256": "b6e710f08b0b8d11bcd8a7fb580dc75724d33eade76f2c0cfc979d06ae63cc51",
+      "sha256": "b6e710f08b0b8d11bcd8a7fb580dc75724d33eade76f2c0cfc979d06ae63cc51",
       "adaptation": null
     },
     {
@@ -405,8 +552,8 @@
     {
       "source": "pack/src/scene.js",
       "destination": "pack/src/scene.js",
-      "source_sha256": "86bfe522ab78fd85f18f1849cde8ea79c09c51e96169492246a9ff765bddbacd",
-      "sha256": "86bfe522ab78fd85f18f1849cde8ea79c09c51e96169492246a9ff765bddbacd",
+      "source_sha256": "5336a8d3d6b9517bfbe3355dfa60d5aadcd3b7cca6de591080312eab87e676f7",
+      "sha256": "5336a8d3d6b9517bfbe3355dfa60d5aadcd3b7cca6de591080312eab87e676f7",
       "adaptation": null
     },
     {
@@ -419,8 +566,8 @@
     {
       "source": "pack/src/simple15.js",
       "destination": "pack/src/simple15.js",
-      "source_sha256": "03bbe626cbc38aff83284eb16d392706ee5e0224f9bcff2096aa0d67b6c10ffd",
-      "sha256": "03bbe626cbc38aff83284eb16d392706ee5e0224f9bcff2096aa0d67b6c10ffd",
+      "source_sha256": "d123f873f0efb78b05cddd3f3aa6ff0bd4081c3c5eac1546978d6fd16d868938",
+      "sha256": "d123f873f0efb78b05cddd3f3aa6ff0bd4081c3c5eac1546978d6fd16d868938",
       "adaptation": null
     },
     {
@@ -447,8 +594,8 @@
     {
       "source": "pack/src/vehicle-layout.js",
       "destination": "pack/src/vehicle-layout.js",
-      "source_sha256": "49d692961649091c1ef7b681fca62857cef9bffcee3387d25d6314f48e267279",
-      "sha256": "49d692961649091c1ef7b681fca62857cef9bffcee3387d25d6314f48e267279",
+      "source_sha256": "ca23097e03b8736ac7938fca5eb7c55a3754f62de044483f20f620ba591719cf",
+      "sha256": "ca23097e03b8736ac7938fca5eb7c55a3754f62de044483f20f620ba591719cf",
       "adaptation": null
     },
     {

@@ -43,3 +43,23 @@ def test_unsigned_cache_never_executes_as_root(tmp_path,monkeypatch):
     monkeypatch.setattr(installer.subprocess,'check_output',lambda args:data)
     monkeypatch.setattr(installer.subprocess,'run',lambda *a,**kw:pytest.fail('Unverified connector executed'))
     with pytest.raises(UpdateError):installer.install_from_cache(program,tmp_path/'repo.git',public,work)
+
+def test_embedded_connector_uses_the_installed_profile_and_skips_git(tmp_path,monkeypatch):
+    program,public,work,data=packet(tmp_path);calls=[]
+    metadata=program/'package-info.json'
+    metadata.write_text(json.dumps({**json.loads(metadata.read_text()),'office_tunnel_auto':True}))
+    embedded=program/'ubuntu/tunnel/office-connect.zip'
+    embedded.parent.mkdir(parents=True)
+    embedded.write_bytes(data)
+    profile=program/'internet-access.json'
+    profile.write_text(json.dumps({'url':'https://remote.nexsearch.ru'}))
+    monkeypatch.setattr(installer.subprocess,'check_output',lambda *_:pytest.fail('Automatic connection fetched Git'))
+    monkeypatch.setattr(installer.subprocess,'run',lambda argv,**kw:calls.append((argv,kw)))
+    installer.install_from_cache(program,tmp_path/'repo.git',public,work,['--replace-tunnel'])
+    argv,options=calls[0]
+    assert argv[-1]=='--replace-tunnel' and options['check'] is True
+    assert Path(options['env']['NEXSEARCH_OFFICE_EXPECTED_PROFILE'])==profile
+    with pytest.raises(FileNotFoundError):
+        embedded.unlink()
+        installer.install_from_cache(program,tmp_path/'repo.git',public,work)
+    assert len(calls)==1

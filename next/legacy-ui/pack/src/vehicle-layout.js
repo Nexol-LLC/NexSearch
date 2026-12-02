@@ -19,6 +19,12 @@ function trailerDrawingLayout(id,L){
  else xs=[...spec.frontXs,...spec.rearXs.map(x=>x+extension)];
  return {xs,kingpinX,schematic:!!spec.schematic,source:`Чертёж PDF · стр. ${spec.page}${spec.schematic?' · привязка модулей схематическая':''}`,page:spec.page};
 }
+// Upper front decks from PDF pages 2/3. Visual surfaces only: the existing
+// usable lower deck, cargo origin and axle moment arms are unchanged.
+function frontDeckGeometry21(s){
+ const drawing={'pdf-jumba4':{l:3720,ramp:340,z:300},'pdf-megajumba4':{l:3798,ramp:345,z:200}}[s.id];
+ return drawing?{...drawing,x:-drawing.l-drawing.ramp,w:s.W}:null;
+}
 function sectionAxleLayout(s){
  const isNum=x=>typeof x==='number'&&Number.isFinite(x),g=s.runningGear;
  const drawing=trailerDrawingLayout(s.id,s.L),semi=g?g.kind==='semitrailer':!!drawing||!!(s.axles&&s.axles.front>=0);

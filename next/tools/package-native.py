@@ -5,7 +5,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 ROOT=Path(__file__).resolve().parents[2]
 
-def build(role,binaries,output,key,commit,trust_file=None,version='2.0.0'):
+def build(role,binaries,output,key,commit,trust_file=None,version='2.0.0',office_package=None):
     assert role in ('HostUbuntu','EmployeeWindows','EmployeeMac')
     # The unmodified 1.6.7 client parses numeric versions. Never send alpha/beta.
     assert len(version.split('.'))==3 and all(p.isdigit() for p in version.split('.'))
@@ -39,6 +39,13 @@ def build(role,binaries,output,key,commit,trust_file=None,version='2.0.0'):
         raw=json.loads(profile.read_text(encoding='utf-8'))
         if raw.get('host_id')==trust['host_id']:files['internet-access.json']=json.dumps(validate_profile(raw,trust),sort_keys=True).encode()
     metadata={'version':version,'schema':19,'role':role,'runtime':runtime,'source_commit':commit,'built_at':int(time.time())}
+    if office_package is not None:
+        if role!='HostUbuntu' or 'internet-access.json' not in files:
+            raise ValueError('Automatic office connection requires an Ubuntu host and its public profile')
+        files['ubuntu/tunnel/office-connect.zip']=Path(office_package).read_bytes()
+        metadata['office_tunnel_auto']=True
+    if role.startswith('Employee'):
+        metadata['requires_host_commit']=commit
     files['package-info.json']=json.dumps(metadata,indent=2).encode()
     manifest={**metadata,'files':{role+'/'+n:hashlib.sha256(v).hexdigest() for n,v in sorted(files.items())}}
     raw=json.dumps(manifest,sort_keys=True,separators=(',',':')).encode();output=Path(output);output.parent.mkdir(parents=True,exist_ok=True)
@@ -53,6 +60,6 @@ def build(role,binaries,output,key,commit,trust_file=None,version='2.0.0'):
     return manifest
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('role');parser.add_argument('--binaries',required=True,type=Path);parser.add_argument('--output',required=True,type=Path);parser.add_argument('--commit',required=True);parser.add_argument('--trust',type=Path);args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('role');parser.add_argument('--binaries',required=True,type=Path);parser.add_argument('--output',required=True,type=Path);parser.add_argument('--commit',required=True);parser.add_argument('--trust',type=Path);parser.add_argument('--office-package',type=Path);args=parser.parse_args()
     key=Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ['NEXSEARCH_SIGNING_KEY']))
-    build(args.role,args.binaries,args.output,key,args.commit,args.trust)
+    build(args.role,args.binaries,args.output,key,args.commit,args.trust,office_package=args.office_package)

@@ -46,7 +46,7 @@ class Carrier(Input):
   return value
  phone:str=Field(default='',max_length=200);email:str=Field(default='',max_length=300);work_terms:str=Field(default='',max_length=5000);vat_mode:str=Field(default='unknown',pattern='^(unknown|included|without)$');vat_rate:float|None=Field(default=None,ge=0,le=100)
  name:str=Field(min_length=1,max_length=500);contacts:str=Field(default='',max_length=5000);routes:str=Field(default='',max_length=5000);description:str=Field(default='',max_length=10000);revision:int|None=None
-class Plan(Input):name:str=Field(min_length=1,max_length=200);project:dict;revision:int|None=None
+class Plan(Input):name:str=Field(min_length=1,max_length=200);project:dict;revision:int|None=None;base_id:UUID|None=None
 class Active(Input):active:bool
 class Role(Input):role:str=Field(pattern=r'^(logist|manager|director)$')
 class Legacy(Input):companies:list[dict]=Field(max_length=200)
@@ -224,24 +224,22 @@ def create_app(database=None,web=None,pack=None,start_worker=True):
   audit(user,'carrier.update',ident,body.model_dump(exclude={'revision'}));return row
  @app.get('/api/plans')
  def plans(user=Depends(employee)):
-  with db.transaction(user['id']) as conn:return {'plans':conn.execute('SELECT id,name,revision,updated_at FROM loading_plans WHERE employee_id=%s ORDER BY updated_at DESC',(user['id'],)).fetchall()}
+  from .plan_versions import describe
+  with db.transaction(user['id']) as conn:return {'plans':[describe(p,False) for p in conn.execute('SELECT * FROM loading_plans WHERE employee_id=%s ORDER BY updated_at DESC,id',(user['id'],)).fetchall()]}
  @app.get('/api/plans/{ident}')
  def plan(ident:UUID,user=Depends(employee)):
-  with db.transaction(user['id']) as conn:row=conn.execute('SELECT * FROM loading_plans WHERE id=%s',(ident,)).fetchone()
+  from .plan_versions import describe
+  with db.transaction(user['id']) as conn:row=conn.execute('SELECT p.* FROM loading_plans p WHERE p.id=%s AND (p.employee_id=%s OR EXISTS(SELECT 1 FROM shipment_orders o WHERE o.loading_plan_id=p.id))',(ident,user['id'])).fetchone()
   if not row:raise NotFound('План недоступен')
-  audit(user,'plan.open',ident);return row
+  audit(user,'plan.open',ident);return describe(row)
  @app.post('/api/plans')
  def add_plan(body:Plan,user=Depends(employee)):
-  with db.transaction(user['id']) as conn:row=conn.execute('INSERT INTO loading_plans(id,employee_id,name,project) VALUES(%s,%s,%s,%s) RETURNING id,name,revision',(uuid4(),user['id'],body.name,Jsonb(body.project))).fetchone()
-  audit(user,'plan.create',row['id'],{'name':body.name});return row
+  from .plan_versions import save
+  with db.transaction(user['id']) as conn:return save(conn,user['id'],body,body.base_id)
  @app.put('/api/plans/{ident}')
  def edit_plan(ident:UUID,body:Plan,user=Depends(employee)):
-  with db.transaction(user['id']) as conn:
-   old=conn.execute('SELECT revision FROM loading_plans WHERE id=%s AND employee_id=%s FOR UPDATE',(ident,user['id'])).fetchone()
-   if not old:raise NotFound('План недоступен')
-   if old['revision']!=body.revision:raise Conflict('План уже изменён')
-   row=conn.execute('UPDATE loading_plans SET name=%s,project=%s,revision=revision+1,updated_at=now() WHERE id=%s RETURNING id,name,revision',(body.name,Jsonb(body.project),ident)).fetchone()
-  audit(user,'plan.update',ident,{'name':body.name});return row
+  from .plan_versions import save
+  with db.transaction(user['id']) as conn:return save(conn,user['id'],body,ident)
  @app.get('/api/admin/employees')
  def employees(user=Depends(manager)):
   with db.transaction(user['id']) as conn:

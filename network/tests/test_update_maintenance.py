@@ -54,6 +54,46 @@ def test_retry_only_fetches_when_pending_failed_or_interrupted(tmp_path,monkeypa
  assert module.retry_needed({'error':'ConnectionError'})
  (tmp_path/'maintenance.json').write_text('{}');assert module.retry_needed({})
 
+def test_office_connection_retries_independently_after_a_successful_host_update(tmp_path,monkeypatch):
+ module=updater_module(monkeypatch)
+ base=tmp_path/'opt';cache=tmp_path/'cache';packages=tmp_path/'updates'
+ current=base/'current';current.mkdir(parents=True)
+ cache.mkdir();packages.mkdir()
+ (current/'package-info.json').write_text(json.dumps({
+  'source_commit':'current','runtime':'rust-transition','office_tunnel_auto':True}))
+ status=packages/'status.json'
+ status.write_text(json.dumps({'host_installed':{'source_commit':'current'},'message':'Проверка завершена'}))
+ monkeypatch.setattr(module,'BASE',base);monkeypatch.setattr(module,'CACHE',cache);monkeypatch.setattr(module,'PACKAGES',packages)
+ monkeypatch.setattr(module,'configure_retry_units',lambda:None)
+ monkeypatch.setattr(module,'atomic',lambda path,data:path.write_text(json.dumps(data)))
+ monkeypatch.setattr(module,'fetch_updates',lambda *_:pytest.fail('Only the office connector should be retried'))
+ monkeypatch.setattr(module.sys,'argv',['updater.py','--retry'])
+ monkeypatch.setattr(module.fcntl,'flock',lambda *_:None,raising=False)
+ monkeypatch.setattr(module.fcntl,'LOCK_EX',2,raising=False)
+ monkeypatch.setattr(module.fcntl,'LOCK_NB',4,raising=False)
+ calls=[]
+ def run(*argv,**kwargs):
+  if argv[0]=='systemctl':
+   assert argv==('systemctl','is-active','--quiet','nexsearch.service')
+   return
+  assert argv[-1]=='--replace-tunnel' and argv[-2].endswith('install-from-cache.py')
+  calls.append(argv)
+  if len(calls)==1:
+   raise module.subprocess.CalledProcessError(1,argv)
+ monkeypatch.setattr(module,'run',run)
+ module.connect_office({})
+ assert calls==[], 'The connector must wait until the native host is activated'
+ (cache/'native-runtime.commit').write_text('current')
+ module.main()
+ first=json.loads(status.read_text())
+ assert first['office_tunnel']['status']=='pending' and 'error' not in first
+ assert first['host_installed']['source_commit']=='current' and module.retry_needed(first)
+ module.main()
+ done=json.loads(status.read_text())
+ assert done['office_tunnel']['status']=='connected' and not module.retry_needed(done)
+ module.main()
+ assert len(calls)==2
+
 def test_timer_bootstrap_is_idempotent_and_keeps_daily_moscow_schedule(tmp_path,monkeypatch):
  module=updater_module(monkeypatch);base=tmp_path/'opt';source=base/'current/ubuntu';source.mkdir(parents=True)
  original=Path(__file__).resolve().parents[2]/'ubuntu'

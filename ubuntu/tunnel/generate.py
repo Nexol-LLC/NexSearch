@@ -48,7 +48,11 @@ def generate(domain,trust,output,control_port=7000,public_port=443,host_port=874
     for role in ('gateway','office'):
         for name in ('install.py','frp-release.json','check.py'):shutil.copy2(Path(__file__).with_name(name),folders[role]/name)
     profile={'version':1,'host_id':trust['host_id'],'fingerprint':trust['fingerprint'],'url':url+(f':{public_port}' if public_port!=443 else '')}
-    write(folders['employees']/'internet-access.json',json.dumps(profile,ensure_ascii=False,indent=2)+'\n')
+    for role in ('employees','office'):
+        write(folders[role]/'internet-access.json',json.dumps(profile,ensure_ascii=False,indent=2)+'\n')
+    shutil.copy2(Path(__file__).with_name('office-connect.sh'),folders['office']/'connect-office.sh')
+    shutil.copy2(Path(__file__).with_name('verify-office.py'),folders['office']/'verify-office.py')
+    shutil.copy2(Path(__file__).with_name('RELEASE-README.txt'),folders['office']/'README.txt')
     write(base/'deployment.json',json.dumps({'domain':host,'control_port':control_port,'public_port':public_port,'office_port':host_port,'host_id':trust['host_id'],'certificate_expires':(now+timedelta(days=825)).date().isoformat()},indent=2))
     return {'output':str(base),'endpoint':profile['url'],'host_id':trust['host_id'],'private_files_in_employee_bundle':False}
 

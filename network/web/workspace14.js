@@ -35,20 +35,92 @@ async function loadOperations(ticket=nav){
  const owner=workspaceOwner?'?employee_id='+workspaceOwner:'';
  if(view==='today'){
   const data=await api('/api/today'+owner);if(ticket!==nav)return;
-  const overdue=data.tasks.filter(t=>new Date(t.due_at)<new Date(data.server_time));
-  extraSection.innerHTML=`<div class="dashboard-grid tasks-only151"><article><small>Просрочено</small><strong>${overdue.length}</strong><span>задач требуют внимания</span></article><article><small>На сегодня</small><strong>${data.tasks.length-overdue.length}</strong><span>запланированных действий</span></article></div><div class="panel"><div class="panel-heading"><h2>Следующие действия</h2><button id="today-new-task">+ Задача</button></div>${data.tasks.map(taskCard).join('')||'<div class="empty">На сегодня задач нет</div>'}</div>`;
-  taskRows=data.tasks;orderRows=[];$('#today-new-task').hidden=!!workspaceOwner;$('#today-new-task').onclick=()=>editTask14();
+  taskRows=data.tasks;orderRows=[];
+  renderTodayTasks(data);
  }else if(view==='orders'){
   const data=await api('/api/orders'+owner);if(ticket!==nav)return;orderRows=data.orders;
   extraSection.innerHTML=`<div class="toolbar"><input id="order-search" type="search" placeholder="Номер, клиент, маршрут"><select id="order-status">${options(orderStates,'','Все статусы')}</select><span class="grow"></span><button id="order-new" class="primary">+ Заявка</button></div><div class="panel table-scroll"><table><thead><tr><th>Заявка / клиент</th><th>Маршрут / дата</th><th>Груз / автомобиль</th><th>Статус</th><th>Цены / маржа</th></tr></thead><tbody id="order-table"></tbody></table></div>`;
   $('#order-new').hidden=!!workspaceOwner;$('#order-new').onclick=()=>editOrder14();$('#order-search').oninput=$('#order-status').onchange=drawOrders;drawOrders();
  }else{
   const data=await api('/api/tasks'+owner);if(ticket!==nav)return;taskRows=data.tasks;
-  extraSection.innerHTML=`<div class="toolbar"><select id="task-filter"><option value="open">Открытые</option><option value="done">Выполненные</option><option value="all">Все задачи</option></select><span class="grow"></span><button id="task-new" class="primary">+ Задача</button></div><div id="task-list" class="panel"></div>`;
-  $('#task-new').hidden=!!workspaceOwner;$('#task-new').onclick=()=>editTask14();$('#task-filter').onchange=drawTasks;drawTasks();
+  if(typeof renderTaskWorkspace==='function')renderTaskWorkspace(extraSection);
+  else {
+   extraSection.innerHTML=`<div class="toolbar"><select id="task-filter"><option value="open">Открытые</option><option value="done">Выполненные</option><option value="all">Все задачи</option></select><span class="grow"></span><button id="task-new" class="primary">+ Задача</button></div><div id="task-list" class="panel"></div>`;
+   $('#task-new').hidden=!!workspaceOwner;$('#task-new').onclick=()=>editTask14();$('#task-filter').onchange=drawTasks;drawTasks();
+  }
  }
  meta();bindOperationCards();
 }
+
+let activeTodayTaskTab='today';
+
+function renderTodayTasks(data){
+ const labels={today:'Сегодня',overdue:'Просрочено'};
+ const groups={today:[],overdue:[]};
+ const now=Date.parse(data.server_time);
+ for(const task of data.tasks){
+  if(task.status!=='open')continue;
+  groups[Date.parse(task.due_at)<now?'overdue':'today'].push(task);
+ }
+
+ if(!$('#today-tasks-card')){
+  extraSection.innerHTML=`<div class="today-layout">
+   <div class="today-brief-slot"></div>
+   <aside class="today-side" aria-label="Задачи рабочего дня">
+    <section id="today-tasks-card" class="panel today-tasks-card" aria-label="Задачи">
+     <div class="today-tasks-header">
+      <div class="today-task-tabs" role="tablist" aria-label="Срок задач">
+       ${Object.entries(labels).map(([key,label])=>`<button type="button" id="today-tab-${key}" role="tab" aria-controls="today-panel-${key}" data-task-period="${key}">${label}<span></span></button>`).join('')}
+      </div>
+      <button type="button" id="today-new-task" title="Создать задачу" aria-label="Создать задачу">+</button>
+     </div>
+     ${Object.keys(labels).map(key=>`<div id="today-panel-${key}" class="today-task-list" role="tabpanel" aria-labelledby="today-tab-${key}" hidden></div>`).join('')}
+    </section>
+   </aside>
+  </div>`;
+  const tabs=$$('.today-task-tabs [role=tab]');
+  const select=key=>{
+   activeTodayTaskTab=key;
+   $('#today-tasks-card').dataset.activePeriod=key;
+   for(const tab of tabs){
+    const selected=tab.dataset.taskPeriod===key;
+    tab.setAttribute('aria-selected',String(selected));
+    tab.tabIndex=selected?0:-1;
+    $('#'+tab.getAttribute('aria-controls')).hidden=!selected;
+   }
+  };
+  for(const tab of tabs){
+   tab.onclick=()=>select(tab.dataset.taskPeriod);
+   tab.onkeydown=event=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    event.preventDefault();
+    const target=event.key==='Home'?tabs[0]:event.key==='End'?tabs[1]:tabs.find(other=>other!==tab);
+    select(target.dataset.taskPeriod);
+    target.focus();
+   };
+  }
+  select(activeTodayTaskTab);
+  $('#today-new-task').onclick=()=>editTask14();
+ }
+
+ if(typeof mountTodayBrief==='function')mountTodayBrief(extraSection.querySelector('.today-brief-slot'),data.brief);
+ $('#today-new-task').hidden=!!workspaceOwner;
+ for(const [key,tasks] of Object.entries(groups)){
+  const count=$(`#today-tab-${key} span`);
+  count.textContent=tasks.length;
+  const panel=$(`#today-panel-${key}`);
+  const content=tasks.map(task=>`<button type="button" class="today-task-row" data-task="${esc(task.id)}">
+   <strong>${esc(task.title)}</strong>
+   <small>${esc(task.company_name?`${task.company_name} · `:'')}${dateFull(task.due_at)}</small>
+  </button>`).join('')||`<p class="today-task-empty">${key==='today'?'На сегодня задач нет':'Нет просроченных задач'}</p>`;
+  // Keep focus and scroll on background refreshes when the list is unchanged.
+  if(panel.taskMarkup!==content){
+   panel.innerHTML=content;
+   panel.taskMarkup=content;
+  }
+ }
+}
+
 function taskCard(t){const late=t.status==='open'&&new Date(t.due_at)<new Date();return `<button class="task-card ${late?'overdue':''}" data-task="${t.id}"><span class="task-mark">${t.status==='done'?'✓':t.priority==='high'?'!':'○'}</span><div><strong>${esc(t.title)}</strong><small>${esc(t.company_name||'')} · ${dateFull(t.due_at)}</small><p>${esc(t.description)}</p></div><span class="badge ${late?'refused':t.status==='done'?'taken':'new'}">${late?'Просрочено':t.status==='done'?'Выполнено':'Запланировано'}</span></button>`}
 function bindOperationCards(){$$('[data-task]').forEach(b=>b.onclick=()=>editTask14(taskRows.find(t=>t.id===b.dataset.task)));$$('[data-order]').forEach(b=>b.onclick=()=>openOrder14(b.dataset.order))}
 function drawTasks(){const kind=$('#task-filter').value;$('#task-list').innerHTML=taskRows.filter(t=>kind==='all'||t.status===kind).map(taskCard).join('')||'<div class="empty">Задач пока нет</div>';bindOperationCards()}

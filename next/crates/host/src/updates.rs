@@ -60,7 +60,16 @@ pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
     }
     let role = platform(c)?;
     let state = state(c).await?;
-    let package = &state["packages"][role];
+    let candidate = &state["packages"][role];
+    let package = if candidate["requires_host_commit"]
+        .as_str()
+        .is_some_and(|required| {
+            state["host_runtime"] != "rust" || state["host_installed"]["source_commit"] != required
+        }) {
+        &Value::Null
+    } else {
+        candidate
+    };
     if c.parts.as_slice() == ["api", "update", "info"] {
         if package.is_null() {
             return Ok(Some(json_response(

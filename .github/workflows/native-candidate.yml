@@ -1,11 +1,16 @@
-name: Native 2.0 migration candidate
+name: NexSearch patch
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish to host, employe and GitHub Releases after verification'
+        type: boolean
+        default: false
   push:
-    branches: ['next/2.0-rust', host, employe]
+    branches: ['next/2.0-rust', 'patch/**']
     paths-ignore: ['.updates/**', '**/*.md']
 permissions:
-  contents: write
+  contents: read
   actions: read
 concurrency:
   group: native-${{ github.ref }}
@@ -111,6 +116,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: native-EmployeeMac, path: output, if-no-files-found: error, retention-days: 14}
   ubuntu_transition:
+    needs: binaries
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -124,26 +130,23 @@ jobs:
           sudo systemctl start postgresql
           python -m venv "$RUNNER_TEMP/acceptance"
           "$RUNNER_TEMP/acceptance/bin/pip" install -r network/requirements.txt
-          git fetch --depth=1 origin tag v1.6.7
-          git show v1.6.7:ubuntu/updater.py > "$RUNNER_TEMP/legacy-updater.py"
-      - name: Wait for this run's signed-input host binary
-        env:
-          GH_TOKEN: ${{ github.token }}
+          git fetch --depth=1 --filter=blob:none --no-tags origin refs/tags/v1.6.7:refs/tags/v1.6.7
+          mkdir "$RUNNER_TEMP/legacy"
+          git archive v1.6.7 -- network ubuntu pack ':(top,glob)*.py' ':(top,glob)*.json' | tar -x -C "$RUNNER_TEMP/legacy"
+      - uses: actions/download-artifact@v4
+        with: {name: native-HostUbuntu, path: candidate}
+      - name: Exercise the actual old updater and a same-number patch
         run: |
-          for attempt in $(seq 1 40); do
-            if gh run download "$GITHUB_RUN_ID" --name native-HostUbuntu --dir candidate; then exit 0; fi
-            sleep 15
-          done
-          echo 'The native host build did not produce its artifact in time.' >&2
-          exit 1
-      - name: Exercise the actual old updater and native systemd service
-        run: sudo env GITHUB_ACTIONS=true "$RUNNER_TEMP/acceptance/bin/python" next/tools/test-systemd-transition.py candidate/nexsearch-host "$RUNNER_TEMP/legacy-updater.py"
+          sudo env GITHUB_ACTIONS=true GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE" \
+            "$RUNNER_TEMP/acceptance/bin/python" next/tools/test-systemd-transition.py candidate/nexsearch-host "$RUNNER_TEMP/legacy"
       - if: failure()
         run: sudo journalctl -u nexsearch -n 100 --no-pager
-  publish:
+  packages:
     needs: [policy, binaries, mac_universal, ubuntu_transition]
-    if: needs.policy.outputs.enabled == 'true'
+    if: github.event_name == 'workflow_dispatch' && needs.policy.outputs.enabled == 'true'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -152,17 +155,29 @@ jobs:
         with: {pattern: native-*, path: input}
       - run: pip install 'cryptography>=43,<47' pytest
       - run: python -m pytest next/tools/test_native_packaging.py network/tests/test_native_mac_schedule.py -q
-      - name: Sign, verify with 1.6.7, and atomically promote both branches
+      - name: Sign and verify patch packages
         id: promote
         env:
           NEXSEARCH_SIGNING_KEY: ${{ secrets.NEXSEARCH_SIGNING_KEY }}
           EXPECTED_HOST_TIP: ${{ needs.policy.outputs.host_tip }}
           EXPECTED_EMPLOYE_TIP: ${{ needs.policy.outputs.employe_tip }}
-        run: python next/tools/publish-native.py --input input --promote
+        run: |
+          args=(--input input)
+          if [ "${{ inputs.publish }}" = true ]; then args+=(--promote); fi
+          python next/tools/publish-native.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexsearch-signed-patch
+          path: |
+            .updates/*.zip
+            .updates/native-release.json
+          include-hidden-files: true
+          if-no-files-found: error
       - name: Publish downloadable release
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_COMMIT: ${{ steps.promote.outputs.release_commit }}
         run: |
-          version=$(python -c "import json; print(json.load(open('version.json'))['version'])")
-          gh release create "v$version" .updates/*.zip --target "$RELEASE_COMMIT" --title "NexSearch $version — Rust и Tauri" --notes-file next/RELEASE-2.0.md
+          gh release create "patch-$GITHUB_SHA" .updates/*.zip --target "$RELEASE_COMMIT" \
+            --title "NexSearch · патч ${GITHUB_SHA:0:7}" --notes-file next/PATCH.md

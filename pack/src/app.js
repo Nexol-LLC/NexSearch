@@ -198,7 +198,7 @@ function renderCatalog(filter) {
 }
 
 function pickCatalog(e) {
-  if(e.templateId){$('catModal').classList.remove('show');$('vehSel').value=e.templateId;onVehicleSelChange();addSpace();return;}
+  if(e.templateId){$('catModal').classList.remove('show');$('vehSel').value=e.templateId;onVehicleSelChange();window.NexPackPreview21?.();return;}
   $('catModal').classList.remove('show');
   // бортовой (открытый кузов): предельная высота места 3 м вместо высоты борта
   const flatbed = /борт|самосвал|пикап/i.test(e.name);
@@ -211,7 +211,7 @@ function pickCatalog(e) {
   $('cvP').value = e.gp;
   _catalogName = e.name;
   _catalogFlatbed = flatbed;
-  addSpace(); // площадь добавляется сразу, без «+ Площадь»
+  updateTrailerControls();window.NexPackPreview21?.(); // Commit only through + Машина.
 }
 
 function selectedVehicle() {

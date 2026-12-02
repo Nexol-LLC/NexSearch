@@ -30,7 +30,16 @@ function replyDepth163(message,messages){
 }
 function mailRow163(m,depth=0){
  const outgoing=outgoing163(m),name=outgoing?'Вы':m.sender.replace(/<[^>]*>/g,'').replace(/"/g,'').trim()||m.sender;
- return `<article class="mail-row16 mail-child163 ${m.seen?'':'unread'}" style="--reply-depth:${depth}"><input type="checkbox" data-mail-check16="${esc(m.id)}" aria-label="Выбрать ${esc(m.subject)}" ${mailWS16.selected.has(m.id)?'checked':''}><button type="button" data-mail-id16="${esc(m.id)}"><span class="mail-avatar16">${depth?'↳':outgoing?'↑':esc(name[0]||'✉')}</span><span class="mail-row-sender16" title="${esc(m.sender)}">${esc(name)}</span><strong>${esc(m.subject||'Без темы')}${outgoing?'<small class="mail-outgoing163">Ваш ответ</small>':''}</strong><time title="${esc(m.sent_at?dateFull(m.sent_at):'')}">${mailShortDate16(m.sent_at)}</time></button></article>`;
+ const current=mailWS16.message?.id===m.id;
+ return `<article class="mail-row16 mail-child163 ${m.seen?'':'unread'} ${current?'mail-row-current16':''}" style="--reply-depth:${depth}">
+  <input type="checkbox" data-mail-check16="${esc(m.id)}" aria-label="Выбрать ${esc(m.subject)}" ${mailWS16.selected.has(m.id)?'checked':''}>
+  <button type="button" data-mail-id16="${esc(m.id)}" aria-current="${current}">
+   <span class="mail-avatar16" aria-hidden="true">${depth?'↳':outgoing?'↑':esc(name[0]||'✉')}</span>
+   <span class="mail-row-info16"><span class="mail-row-sender16" title="${esc(m.sender)}">${esc(name)}${outgoing?' · исходящее':''}</span>
+   <strong>${esc(m.subject||'Без темы')}</strong>${m.preview?`<small>${esc(m.preview)}</small>`:''}</span>
+   <span class="mail-row-meta16"><time title="${esc(m.sent_at?dateFull(m.sent_at):'')}">${mailShortDate16(m.sent_at)}</time>
+    ${m.attachment_count?`<small title="Вложения" aria-label="Вложения: ${m.attachment_count}">📎 ${m.attachment_count}</small>`:''}</span>
+  </button></article>`;
 }
 mailRowsDraw16=()=>{
  const area=$('#mail-items16');if(!area)return;const groups=mailGroups163();
@@ -69,18 +78,20 @@ function folderForest163(folders){
   const parts=f.delimiter?f.id.split(f.delimiter):[f.id],display=String(f.name||f.id),names=f.delimiter?display.split(f.delimiter):[display];let parent=null;
   for(let i=0;i<parts.length;i++){
    const id=parts.slice(0,i+1).join(f.delimiter||'');if(!nodes.has(id))nodes.set(id,{id,name:names[i]||parts[i],selectable:false,children:[],parent});
-   const node=nodes.get(id);if(i===parts.length-1)Object.assign(node,f,{name:f.id.toUpperCase()==='INBOX'?'Входящие':names[i]||parts[i],parent});parent=id;
+   const node=nodes.get(id);if(i===parts.length-1)Object.assign(node,f,{name:folderTitle16({...f,name:names[i]||parts[i]}),parent});parent=id;
   }
  }
  const roots=[];for(const node of nodes.values())(node.parent&&nodes.has(node.parent)?nodes.get(node.parent).children:roots).push(node);
- const sort=list=>{list.sort((a,b)=>(a.id.toUpperCase()==='INBOX'?-1:b.id.toUpperCase()==='INBOX'?1:0)||a.name.localeCompare(b.name,'ru'));for(const n of list)sort(n.children)};sort(roots);return roots;
+ const priority=['inbox','sent','drafts','archive','all','important','flagged','outbox','spam','trash'];
+ const rank=folder=>{const index=priority.indexOf(folderRole16(folder));return index<0?priority.length:index};
+ const sort=list=>{list.sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name,'ru'));for(const n of list)sort(n.children)};sort(roots);return roots;
 }
-function folder_name163(value){try{return folderTitle16({id:value,name:value,sent:false})}catch{return value}}
 foldersDraw16=()=>{
  const account=accountNow16(),area=$('#mail-folders16');if(!account||!area)return;
  const forest=folderForest163(account.folders||[]),scope=user?.id+'/'+account.id+'/';
  const row=(node,depth)=>{const expanded=!mailClosedFolders163.has(scope+node.id),count=account.folder_counts?.[node.id]?.unread||0;
-  return `<div class="mail-folder-row163 ${node.id===mailFolder16?'active':''}" style="--folder-depth:${depth}">${node.children.length?`<button type="button" class="mail-folder-arrow163" data-folder-toggle163="${esc(node.id)}" aria-expanded="${expanded}" aria-label="${expanded?'Свернуть':'Развернуть'} папку ${esc(node.name)}">›</button>`:'<span class="mail-folder-spacer163"></span>'}<button type="button" class="mail-folder-title163" data-folder16="${esc(node.id)}" ${node.selectable===false?'disabled':''}><span class="folder-icon16">${node.id.toUpperCase()==='INBOX'?'▣':node.sent?'↗':'▱'}</span><span>${esc(node.name)}</span>${count?`<b>${count}</b>`:''}</button></div>`};
+  const role=folderRole16(node),icons={inbox:'↓',sent:'↗',drafts:'✎',archive:'▤',all:'▤',important:'!',flagged:'★',trash:'×',spam:'⊘'};
+  return `<div class="mail-folder-row163 ${node.id===mailFolder16?'active':''}" style="--folder-depth:${depth}">${node.children.length?`<button type="button" class="mail-folder-arrow163" data-folder-toggle163="${esc(node.id)}" aria-expanded="${expanded}" aria-label="${expanded?'Свернуть':'Развернуть'} папку ${esc(node.name)}">›</button>`:'<span class="mail-folder-spacer163"></span>'}<button type="button" class="mail-folder-title163" data-folder16="${esc(node.id)}" title="${esc(node.name)}" aria-current="${node.id===mailFolder16?'page':'false'}" ${node.selectable===false?'disabled':''}><span class="folder-icon16" aria-hidden="true">${icons[role]||'▱'}</span><span>${esc(node.name)}</span>${count?`<b title="Непрочитанные">${count}</b>`:''}</button></div>`};
  const branch=(node,depth)=>row(node,depth)+(!mailClosedFolders163.has(scope+node.id)?node.children.map(n=>branch(n,depth+1)).join(''):'');
  const inbox=forest.find(n=>n.id.toUpperCase()==='INBOX');
  area.innerHTML=(inbox?`<div class="mail-inbox163">${row(inbox,0)}</div>`:'')+'<div class="mail-folder-tree163">'+(inbox&&!mailClosedFolders163.has(scope+inbox.id)?inbox.children.map(n=>branch(n,1)).join(''):'')+forest.filter(n=>n!==inbox).map(n=>branch(n,0)).join('')+'</div>';

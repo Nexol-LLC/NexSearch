@@ -61,7 +61,7 @@ def download_binary(role,manifest,folder,offline=None):
     target.chmod(0o755);return target
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--role',choices=['office','gateway'],required=True);p.add_argument('--bundle',type=Path,required=True);p.add_argument('--archive',type=Path);p.add_argument('--install',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--role',choices=['office','gateway'],required=True);p.add_argument('--bundle',type=Path,required=True);p.add_argument('--archive',type=Path);p.add_argument('--install',action='store_true');p.add_argument('--replace-tunnel',action='store_true');a=p.parse_args()
     bundle=a.bundle.resolve();binary='frps' if a.role=='gateway' else 'frpc'
     config=tomllib.loads((bundle/(binary+'.toml')).read_text(encoding='utf-8'))
     required=[binary+'.toml','ca.crt','tunnel.crt','tunnel.key','control.token']
@@ -79,7 +79,19 @@ def main():
     if sys.platform!='linux' or os.geteuid()!=0:raise SystemExit('Install from a root shell on Ubuntu')
     import pwd
     service='nexsearch-tunnel-'+a.role
-    if subprocess.run(['systemctl','is-active','--quiet',service]).returncode==0:raise SystemExit('Tunnel already running. Use a planned credential rotation; do not replace a live bundle.')
+    active=subprocess.run(['systemctl','is-active','--quiet',service]).returncode==0
+    config_dir=Path('/etc/nexsearch-tunnel')
+    verifier=bundle/'verify-office.py'
+    verified_office=a.role=='office' and verifier.is_file()
+    if a.replace_tunnel and not verified_office:raise SystemExit('Replacement requires a verifiable office bundle.')
+    if verified_office:
+        subprocess.run([sys.executable,str(verifier),'local'],check=True)
+    if active:
+        same=all((config_dir/name).is_file() and (config_dir/name).read_bytes()==(bundle/name).read_bytes() for name in required)
+        if same and verified_office:
+            subprocess.run([sys.executable,str(verifier),'public'],check=True)
+            return
+        if not a.replace_tunnel:raise SystemExit('Tunnel already running. For a planned office cutover pass --replace-tunnel.')
     for port in ports:
         with socket.socket() as probe:
             try:probe.bind(('0.0.0.0',port))
@@ -87,7 +99,7 @@ def main():
     try:account=pwd.getpwnam('nexsearch-tunnel')
     except KeyError:
         subprocess.run(['useradd','--system','--home-dir','/var/lib/nexsearch-tunnel','--shell','/usr/sbin/nologin','nexsearch-tunnel'],check=True);account=pwd.getpwnam('nexsearch-tunnel')
-    install_dir=Path('/opt/nexsearch-tunnel');config_dir=Path('/etc/nexsearch-tunnel');install_dir.mkdir(mode=0o755,exist_ok=True);config_dir.mkdir(mode=0o750,exist_ok=True)
+    install_dir=Path('/opt/nexsearch-tunnel');install_dir.mkdir(mode=0o755,exist_ok=True);config_dir.mkdir(mode=0o750,exist_ok=True)
     marker=config_dir/'role.json'
     if marker.exists() and json.loads(marker.read_text())['role']!=a.role:raise SystemExit('Office and gateway roles must be deployed on separate machines')
     os.chown(config_dir,0,account.pw_gid);config_dir.chmod(0o750)
@@ -97,33 +109,32 @@ def main():
     for i,target in enumerate(targets):
         previous[target]=saved/str(i) if target.exists() else None
         if previous[target]:shutil.copy2(target,previous[target])
-    with tempfile.TemporaryDirectory(prefix='nexsearch-tunnel-') as temporary:
-        executable=download_binary(a.role,json.loads(Path(__file__).with_name('frp-release.json').read_text()),Path(temporary),a.archive)
-        # Verify syntax using final paths before activating the service.
-        backup=Path(temporary)/'previous';backup.mkdir();changed=[]
-        try:
+    modified=False
+    try:
+        with tempfile.TemporaryDirectory(prefix='nexsearch-tunnel-') as temporary:
+            executable=download_binary(a.role,json.loads(Path(__file__).with_name('frp-release.json').read_text()),Path(temporary),a.archive)
+            modified=True
+            if active:subprocess.run(['systemctl','stop',service],check=True)
             for name in required:
                 target=config_dir/name
-                if target.exists():shutil.copy2(target,backup/name)
-                changed.append(name);shutil.copyfile(bundle/name,target);os.chown(target,account.pw_uid,account.pw_gid);target.chmod(0o600)
+                shutil.copyfile(bundle/name,target);os.chown(target,account.pw_uid,account.pw_gid);target.chmod(0o600)
             subprocess.run([str(executable),'verify','-c',str(config_dir/(binary+'.toml'))],check=True,stdout=subprocess.DEVNULL)
-        except Exception:
-            for name in changed:
-                if (backup/name).exists():shutil.copyfile(backup/name,config_dir/name)
-                else:(config_dir/name).unlink(missing_ok=True)
-            raise
-        destination=install_dir/binary;shutil.copyfile(executable,destination);destination.chmod(0o755)
-        shutil.copyfile(Path(temporary)/'LICENSE.frp',install_dir/'LICENSE.frp')
-    try:
+            destination=install_dir/binary;shutil.copyfile(executable,destination);destination.chmod(0o755)
+            shutil.copyfile(Path(temporary)/'LICENSE.frp',install_dir/'LICENSE.frp')
         unit_path.write_text(unit(a.role),encoding='utf-8');marker.write_text(json.dumps({'role':a.role}));marker.chmod(0o600)
         subprocess.run(['systemctl','daemon-reload'],check=True);subprocess.run(['systemctl','enable','--now',service],check=True)
         subprocess.run(['systemctl','is-active','--quiet',service],check=True)
+        if verified_office:
+            subprocess.run([sys.executable,str(verifier),'public'],check=True)
     except Exception:
+        if not modified:raise
         subprocess.run(['systemctl','stop',service],check=False)
+        if not previous[unit_path]:subprocess.run(['systemctl','disable',service],check=False)
         for target,original in previous.items():
             if original:shutil.copy2(original,target)
             else:target.unlink(missing_ok=True)
         subprocess.run(['systemctl','daemon-reload'],check=False)
+        if active:subprocess.run(['systemctl','start',service],check=True)
         raise
     print(json.dumps({'installed':True,'role':a.role,'service':service,'database_modified':False,'firewall_modified':False}))
 

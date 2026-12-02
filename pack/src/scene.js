@@ -18,6 +18,7 @@ let _zones = [];           // [{kind:'sec'|'wh', ... , x0, z0 (м), L, W, H (м�
 let _boxes = [];           // ссылка на массив мест приложения (текущий экран)
 let _colors = [];
 let _selectedId = null;
+let _highlightCi21=null,_hoveredId21=null;
 let _api = {};             // { onSelect(id), onDrop(box), boxesVisible() }
 let _drag = null;          // {box, mesh, offX, offZ, plane}
 let _raycaster, _mouse;
@@ -176,6 +177,17 @@ function bindSceneInput20(){
     sceneRender();
   }, { passive: false });
   _canvasEl.addEventListener('contextmenu', e => e.preventDefault());
+  _canvasEl.addEventListener(pointer?'pointermove':'mousemove',e=>{
+    if(_drag||_cgDrag)return;const hit=pickBox(e),id=hit?.userData.boxId??null;
+    if(id===_hoveredId21)return;_hoveredId21=id;
+    for(const mesh of _cargoGroup.children.filter(o=>o.isMesh)){const box=_boxes.find(b=>b.id===mesh.userData.boxId);if(box)mesh.material.opacity=box.invalid ? .8 : (box.id===id||box.id===_selectedId||box.item.ci===_highlightCi21 ? .8 : .55)}
+    _api.onHover?.(_boxes.find(b=>b.id===id)||null);sceneRender();
+  });
+  _canvasEl.addEventListener('pointerleave',()=>{
+    _hoveredId21=null;_api.onHover?.(null);
+    for(const mesh of _cargoGroup.children.filter(o=>o.isMesh)){const box=_boxes.find(b=>b.id===mesh.userData.boxId);if(box)mesh.material.opacity=box.invalid ? .8 : (box.id===_selectedId||box.item.ci===_highlightCi21 ? .8 : .55)}
+    sceneRender();
+  });
 
 }
 
@@ -199,6 +211,7 @@ function sceneRender() {
     t.z + _orbit.dist * Math.sin(_orbit.phi) * Math.sin(_orbit.theta));
   _camera.lookAt(t);
   _renderer.render(_scene, _camera);
+  globalThis.NexPackFrame20?.();
 }
 
 /* ---------- Текстовые подписи ---------- */
@@ -490,8 +503,12 @@ function sceneBuild(vehicle, truckIdx,vehicles=vehicle?[vehicle]:[]) {
       if(s.trailer&&layout.kind==='semitrailer'&&!layout.modules.length){
         const drawing=trailerDrawingLayout(s.id,s.L),kingpin=s.runningGear?.kingpinX??drawing?.kingpinX;
         if(Number.isFinite(kingpin)&&kingpin<0){
-          const neckL=-kingpin/1000+.4,top=.55;
-          addPart(_vehGroup,neckL,.08,W*.92,offset-neckL/2,top-.04,W/2,chassisMat);
+          const front=frontDeckGeometry21(s),neckL=front?(front.l+front.ramp)/1000:-kingpin/1000+.4,top=front?front.z/1000:.55;
+          if(front){
+            const deck=addPart(_vehGroup,front.l/1000,.08,W,offset+(front.x+front.l/2)/1000,top-.04,W/2,new THREE.MeshLambertMaterial({color:0xa68e71}));deck.name='jumba-front-deck';
+            const rampShape=new THREE.Shape();rampShape.moveTo(-front.ramp/1000,top);rampShape.lineTo(0,0);rampShape.lineTo(0,-.08);rampShape.lineTo(-front.ramp/1000,top-.08);rampShape.closePath();
+            const transition=new THREE.Mesh(new THREE.ExtrudeGeometry(rampShape,{depth:W,bevelEnabled:false}),chassisMat);transition.position.x=offset;transition.name='jumba-deck-transition';_vehGroup.add(transition);
+          }else addPart(_vehGroup,neckL,.08,W*.92,offset-neckL/2,top-.04,W/2,chassisMat);
           addPart(_vehGroup,.16,top+.08,W*.32,offset-.08,top/2-.04,W/2,chassisMat);
           const bottom=layout.groundY/1000+.72;
           addPart(_vehGroup,.55,top-bottom,.6,offset+kingpin/1000,(top+bottom)/2,W/2,chassisMat);
@@ -573,23 +590,24 @@ function sceneBoxes(boxes, colors, selectedId) {
     const wp = boxWorld(b);
     if (!wp) continue;
     const ci = b.item.ci != null ? b.item.ci : 0;
-    const sel = b.id === _selectedId || (typeof selectedBoxes!=='undefined'&&selectedBoxes.has(b.id));
+    const sel = b.id === _selectedId || ci===_highlightCi21 || (typeof selectedBoxes!=='undefined'&&selectedBoxes.has(b.id));
     const g = new THREE.BoxGeometry(b.l / 1000, b.h / 1000, b.w / 1000);
     const mat = new THREE.MeshLambertMaterial({
-      color: b.invalid ? 0xe57373 : colors[ci % colors.length],
+      color: colors[ci % colors.length],
       transparent: true, opacity: b.invalid ? 0.8 : (sel ? 0.75 : 0.55),
-      emissive: sel ? 0x555500 : 0x000000 });
+      emissive: sel ? 0x343434 : 0x000000 });
     const m = new THREE.Mesh(g, mat);
     m.position.set(wp.x, wp.y, wp.z);
     m.userData.boxId = b.id;
     _cargoGroup.add(m);
     const e = new THREE.LineSegments(new THREE.EdgesGeometry(g),
       new THREE.LineBasicMaterial({
-        color: b.invalid ? 0xd32f2f : (sel ? 0xffd600 : 0x1b1f24),
+        color: colors[ci % colors.length],
         linewidth: 2 }));
     e.position.copy(m.position);
     e.userData.forBox=b.id;
     _cargoGroup.add(e);
+    if(sel||b.invalid){const halo=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(b.l/1000+.035,b.h/1000+.035,b.w/1000+.035)),new THREE.LineBasicMaterial({color:b.invalid?0xe54761:0xffffff}));halo.position.copy(m.position);halo.userData.forBox=b.id;_cargoGroup.add(halo)}
 
     // подпись места мелким шрифтом над верхней гранью
     const label = `${ci + 1}. ${b.item.name || t('pos')}`.slice(0, 26);
@@ -602,9 +620,17 @@ function sceneBoxes(boxes, colors, selectedId) {
 }
 
 function selectBox(id) {
+  _highlightCi21=null;
   _selectedId = id;
   sceneBoxes(_boxes, _colors, id);
   if (_api.onSelect) _api.onSelect(id);
+}
+function sceneHighlightCargo21(ci,focus=true){
+  const matches=_boxes.filter(b=>b.item.ci===ci),box=matches.find(b=>b.zone.type==='truck'&&b.zone.truck===_sceneActive20)||matches[0];
+  if(!box){_api.onHover?.(null);return}
+  if(box.zone.type==='truck'&&box.zone.truck!==_sceneActive20)_api.onActivateTruck?.(box.zone.truck);
+  _highlightCi21=ci;_selectedId=box.id;sceneBoxes(_boxes,_colors,box.id);_api.onSelect?.(box.id);
+  if(focus){const p=boxWorld(box);if(p)moveCamera20(new THREE.Vector3(p.x,p.y,p.z),Math.max(4,Math.max(box.l,box.w,box.h)/1000*2.7+1.5),true)}
 }
 
 /* ---------- Выбор и перетаскивание ---------- */
