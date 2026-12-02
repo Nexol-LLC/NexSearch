@@ -2,6 +2,14 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 use uuid::Uuid;
 
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+pub struct WorkProfile {
+    pub industries: Vec<String>,
+    pub regions: Vec<String>,
+    pub routes: Vec<String>,
+    pub available_capacity: u16,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {

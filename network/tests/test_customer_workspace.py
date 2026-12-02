@@ -32,6 +32,20 @@ def test_company_card_and_interactions_follow_department_permissions(db):
     assert any(e['description']=='Обсудили условия перевозки' for e in events)
     assert not any(e['kind'].startswith('mail.') for e in events)
 
+def test_transfer_new_company_keeps_it_in_search(db):
+    a,b,manager,_,outside=staff(db);api=http(db)
+    ident=str(db.ingest(item(7),a['employee']['id'])[0]);path='/api/companies/'+ident
+    targets=api.get(path+'/transfer-targets',headers=header(manager))
+    assert targets.status_code==200,targets.text
+    assert b['employee']['id'] in {p['id'] for p in targets.json()['employees']}
+    assert outside['employee']['id'] not in {p['id'] for p in targets.json()['employees']}
+    result=api.post(path+'/transfer',headers=header(manager),json={'employee_id':b['employee']['id'],'revision':0})
+    assert result.status_code==200,result.text
+    card=api.get(path,headers=header(b)).json()
+    assert card['lead_status']=='new' and not card['is_client'] and not card['called']
+    assert api.get(path,headers=header(a)).status_code==404
+
+
 def test_transfer_is_atomic_preserves_stage_contacts_calls_and_moves_open_tasks(db):
     a,b,manager,director,outside=staff(db);api=http(db);ident=setup_client(db,a)
     contact=api.post('/api/contacts',headers=header(a),json={'company_id':ident,'name':'Контакт','phones':'+7 900 000 00 00'});assert contact.status_code==200

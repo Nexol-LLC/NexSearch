@@ -8,7 +8,9 @@ use crate::{
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
-pub const MESSAGE: &str = "id,account_id,folder,uid,subject,sender,recipients,addresses,sent_at,seen,size_bytes,message_id,in_reply_to,reference_ids";
+pub const MESSAGE: &str = "id,account_id,folder,uid,subject,sender,recipients,addresses,sent_at,seen,size_bytes,message_id,in_reply_to,reference_ids,
+    trim(regexp_replace(left(COALESCE(body_text,''),240),'[[:space:]]+',' ','g')) AS preview,
+    jsonb_array_length(attachments) AS attachment_count";
 pub async fn account(host: &Host, owner: Uuid, id: Uuid) -> Result<Account> {
     let mut tx = db::transaction(&host.pool, None, true).await?;
     let (info,secret):(Value,Vec<u8>)=sqlx::query_as("SELECT to_jsonb(a)-'secret',secret FROM mail_accounts a WHERE id=$1 AND employee_id=$2 AND enabled").bind(id).bind(owner).fetch_one(&mut *tx).await?;
@@ -37,6 +39,41 @@ pub async fn accounts(c: &RequestContext<'_>) -> Result<Value> {
     tx.commit().await?;
     Ok(json!({"accounts":accounts}))
 }
+pub(crate) async fn company_addresses(tx: &mut db::Tx, company: Uuid) -> Result<Vec<String>> {
+    let mut addresses = Vec::new();
+    let payload: Value = sqlx::query_scalar("SELECT payload FROM companies WHERE id=$1")
+        .bind(company)
+        .fetch_one(&mut **tx)
+        .await?;
+    for values in [&payload["emails"], &payload["contact_overrides"]["emails"]] {
+        for value in values
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            addresses.push(value.trim().to_lowercase())
+        }
+    }
+    let extra: Vec<String> =
+        sqlx::query_scalar("SELECT email FROM company_contacts WHERE company_id=$1")
+            .bind(company)
+            .fetch_all(&mut **tx)
+            .await?;
+    for value in extra {
+        addresses.extend(
+            value
+                .split([',', ';', '\n'])
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| s.contains('@')),
+        )
+    }
+    addresses.retain(|value| value.contains('@'));
+    addresses.sort_unstable();
+    addresses.dedup();
+    Ok(addresses)
+}
+
 pub async fn messages(c: &RequestContext<'_>) -> Result<Value> {
     let owner = c.actor.id;
     let q = &c.query;
@@ -77,37 +114,12 @@ pub async fn messages(c: &RequestContext<'_>) -> Result<Value> {
         .map(|s| s.chars().take(200).collect::<String>())
         .unwrap_or_default();
     let mut tx = db::transaction(&c.host.pool, Some(c.actor), false).await?;
-    let mut addresses: Vec<String> = vec![];
-    if let Some(company) = company {
+    let addresses = if let Some(company) = company {
         db::owned(&mut tx, c.actor, company, false).await?;
-        let payload: Value = sqlx::query_scalar("SELECT payload FROM companies WHERE id=$1")
-            .bind(company)
-            .fetch_one(&mut *tx)
-            .await?;
-        for values in [&payload["emails"], &payload["contact_overrides"]["emails"]] {
-            for value in values
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
-                addresses.push(value.trim().to_lowercase())
-            }
-        }
-        let extra: Vec<String> =
-            sqlx::query_scalar("SELECT email FROM company_contacts WHERE company_id=$1")
-                .bind(company)
-                .fetch_all(&mut *tx)
-                .await?;
-        for value in extra {
-            addresses.extend(
-                value
-                    .split([',', ';', '\n'])
-                    .map(|s| s.trim().to_lowercase())
-                    .filter(|s| s.contains('@')),
-            )
-        }
-    }
+        company_addresses(&mut tx, company).await?
+    } else {
+        Vec::new()
+    };
     let sql = format!(
         "SELECT to_jsonb(r) FROM(SELECT {MESSAGE} FROM mail_messages WHERE employee_id=$1 AND (($2 AND addresses && $3) OR (NOT $2 AND ($4::uuid IS NULL OR account_id=$4) AND folder=$5)) AND (NOT $6 OR NOT seen) AND ($7::timestamptz IS NULL OR COALESCE(sent_at,cached_at)<$7) AND ($8::bigint IS NULL OR uid<$8) AND ($9='' OR subject ILIKE $9 OR sender ILIKE $9 OR body_text ILIKE $9) ORDER BY {} LIMIT $10) r",
         if account_id.is_some() && company.is_none() {

@@ -5,6 +5,7 @@ use crate::{
     json_response,
 };
 use axum::response::Response;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 pub fn path_id(value: &str) -> Result<Uuid> {
@@ -330,41 +331,163 @@ fn contacts(b: &Value, key: &str, email: bool) -> Result<Vec<String>> {
     }
     Ok(output)
 }
-async fn update_lead(c: &RequestContext<'_>, tx: &mut Tx, id: Uuid) -> Result<Value> {
-    let user = c.actor;
-    let b = &c.body;
-    let status = db::text(b, "status", 20, true)?;
-    if !["new", "processing", "refused", "taken"].contains(&status.as_str()) {
-        return Err(ApiError::invalid("Неизвестный статус"));
+#[derive(Clone, Copy, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum LeadStatus {
+    #[default]
+    New,
+    Processing,
+    Refused,
+    Taken,
+}
+
+impl LeadStatus {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "new" => Some(Self::New),
+            "processing" => Some(Self::Processing),
+            "refused" => Some(Self::Refused),
+            "taken" => Some(Self::Taken),
+            _ => None,
+        }
     }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::New => "Новый",
+            Self::Processing => "В обработке",
+            Self::Refused => "Отказ",
+            Self::Taken => "Взят в работу",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::New => "new",
+            Self::Processing => "processing",
+            Self::Refused => "refused",
+            Self::Taken => "taken",
+        }
+    }
+}
+
+#[derive(Default, Deserialize, Serialize)]
+pub(crate) struct LeadChange {
+    pub status: Option<LeadStatus>,
+    pub called: Option<bool>,
+    pub note: Option<String>,
+}
+
+async fn update_lead(c: &RequestContext<'_>, tx: &mut Tx, id: Uuid) -> Result<Value> {
+    let b = &c.body;
+    let status = LeadStatus::parse(&db::text(b, "status", 20, true)?)
+        .ok_or_else(|| ApiError::invalid("Неизвестный статус"))?;
     let called = b["called"]
         .as_bool()
         .ok_or_else(|| ApiError::invalid("Укажите результат звонка"))?;
-    let note = db::text(b, "call_note", 10000, false)?;
-    if status == "taken" && !called {
-        return Err(ApiError::invalid(
-            "Чтобы взять клиента в работу, отметьте звонок",
+    let mut row = change_lead(
+        c,
+        tx,
+        id,
+        LeadChange {
+            status: Some(status),
+            called: Some(called),
+            note: Some(db::text(b, "call_note", 10000, false)?),
+        },
+        Some(db::revision(b)?),
+    )
+    .await?;
+    row["is_client"] = json!(sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT FROM employee_clients WHERE employee_id=$1 AND company_id=$2 AND active)",
+    ).bind(c.actor.id).bind(id).fetch_one(&mut **tx).await?);
+    Ok(row)
+}
+
+pub(crate) async fn add_client(
+    c: &RequestContext<'_>,
+    tx: &mut Tx,
+    id: Uuid,
+    change: LeadChange,
+) -> Result<Value> {
+    change_lead(c, tx, id, change, None).await?;
+    let card = company(tx, id).await?;
+    if card["is_client"] != true {
+        return Err(ApiError::conflict(
+            "Не удалось добавить компанию в клиентскую базу.",
         ));
     }
-    let old:Value=sqlx::query_scalar("SELECT to_jsonb(l) FROM employee_leads l WHERE company_id=$1 AND employee_id=$2 FOR UPDATE").bind(id).bind(user.id).fetch_one(&mut **tx).await?;
-    if old["revision"].as_i64() != Some(db::revision(b)? as i64) {
+    Ok(card)
+}
+
+async fn change_lead(
+    c: &RequestContext<'_>,
+    tx: &mut Tx,
+    id: Uuid,
+    change: LeadChange,
+    expected_revision: Option<i32>,
+) -> Result<Value> {
+    let user = c.actor;
+    let old:Value=sqlx::query_scalar("SELECT to_jsonb(l) FROM employee_leads l WHERE company_id=$1 AND employee_id=$2 FOR UPDATE")
+        .bind(id).bind(user.id).fetch_optional(&mut **tx).await?
+        .ok_or_else(|| ApiError::conflict("Компания недоступна для изменения: она может быть закреплена за другим сотрудником."))?;
+    if expected_revision
+        .is_some_and(|revision| old["revision"].as_i64() != Some(i64::from(revision)))
+    {
         return Err(ApiError::conflict(
             "Запись изменена. Откройте карточку заново.",
         ));
     }
+    let previous = old["status"]
+        .as_str()
+        .and_then(LeadStatus::parse)
+        .unwrap_or_default();
+    let status = change.status.unwrap_or(previous);
+    let called = change.called.unwrap_or(old["called"] == true);
+    let note = change
+        .note
+        .as_deref()
+        .unwrap_or_else(|| old["call_note"].as_str().unwrap_or_default());
+    if status == LeadStatus::Taken && !called {
+        return Err(ApiError::invalid(
+            "Чтобы взять клиента в работу, отметьте звонок",
+        ));
+    }
+    let lead_changed = status != previous || old["called"] != called || old["call_note"] != note;
+    if expected_revision.is_none() || status == LeadStatus::Taken {
+        let added = sqlx::query("INSERT INTO employee_clients(company_id,employee_id) VALUES($1,$2)
+            ON CONFLICT(company_id) DO UPDATE SET active=true,updated_at=now() WHERE NOT employee_clients.active")
+            .bind(id).bind(user.id).execute(&mut **tx).await?.rows_affected() > 0;
+        if added {
+            db::audit(
+                tx,
+                user.id,
+                "client.added",
+                &id.to_string(),
+                json!({"status":status}),
+                c.ip,
+            )
+            .await?;
+        }
+    } else if status != previous && matches!(status, LeadStatus::New | LeadStatus::Refused) {
+        sqlx::query("UPDATE employee_clients SET active=false,updated_at=now() WHERE company_id=$1 AND employee_id=$2 AND active")
+            .bind(id).bind(user.id).execute(&mut **tx).await?;
+    }
+    if !lead_changed {
+        return Ok(old);
+    }
     if called && (old["called"] != true || old["call_note"] != note) {
-        sqlx::query("INSERT INTO call_records(id,employee_id,company_id,result,description,called_at) VALUES($1,$2,$3,$4,$5,now())").bind(Uuid::new_v4()).bind(user.id).bind(id).bind(match status.as_str(){"taken"=>"Взят в работу","refused"=>"Отказ","processing"=>"В обработке",_=>"Звонок"}).bind(&note).execute(&mut **tx).await?;
+        let result = if status == LeadStatus::New {
+            "Звонок"
+        } else {
+            status.label()
+        };
+        sqlx::query("INSERT INTO call_records(id,employee_id,company_id,result,description,called_at) VALUES($1,$2,$3,$4,$5,now())").bind(Uuid::new_v4()).bind(user.id).bind(id).bind(result).bind(note).execute(&mut **tx).await?;
     }
-    let row:Value=sqlx::query_scalar("UPDATE employee_leads SET status=$1,called=$2,call_note=$3,called_at=CASE WHEN $2 THEN COALESCE(called_at,now()) ELSE NULL END,revision=revision+1,updated_at=now() WHERE company_id=$4 AND employee_id=$5 RETURNING to_jsonb(employee_leads)").bind(&status).bind(called).bind(&note).bind(id).bind(user.id).fetch_one(&mut **tx).await?;
-    if status == "taken" {
-        sqlx::query("INSERT INTO employee_clients(company_id,employee_id) VALUES($1,$2) ON CONFLICT(company_id) DO UPDATE SET active=true,updated_at=now()").bind(id).bind(user.id).execute(&mut **tx).await?;
-    } else {
-        sqlx::query("UPDATE employee_clients SET active=false,updated_at=now() WHERE company_id=$1 AND employee_id=$2").bind(id).bind(user.id).execute(&mut **tx).await?;
-    }
+    let row:Value=sqlx::query_scalar("UPDATE employee_leads SET status=$1,called=$2,call_note=$3,called_at=CASE WHEN $2 THEN COALESCE(called_at,now()) ELSE NULL END,revision=revision+1,updated_at=now() WHERE company_id=$4 AND employee_id=$5 RETURNING to_jsonb(employee_leads)").bind(status.key()).bind(called).bind(note).bind(id).bind(user.id).fetch_one(&mut **tx).await?;
     db::audit(
         tx,
         user.id,
-        &format!("lead.{status}"),
+        &format!("lead.{}", status.key()),
         &id.to_string(),
         json!({"before":old,"after":row}),
         c.ip,

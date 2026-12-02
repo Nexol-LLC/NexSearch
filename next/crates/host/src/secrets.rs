@@ -121,3 +121,33 @@ pub fn seal_mail_password(
         .map_err(|_| ApiError::invalid("Не удалось защитить пароль"))?;
     Ok([nonce.to_vec(), encrypted].concat())
 }
+
+pub fn seal_deal_document(config: &Config, id: uuid::Uuid, bytes: &[u8]) -> Result<Vec<u8>> {
+    let mut nonce = [0u8; 12];
+    OsRng.fill_bytes(&mut nonce);
+    let encrypted = cipher(config, b"NexSearch deal documents")?
+        .encrypt(
+            Nonce::from_slice(&nonce),
+            Payload {
+                msg: bytes,
+                aad: id.as_bytes(),
+            },
+        )
+        .map_err(|_| ApiError::invalid("Не удалось зашифровать документ."))?;
+    Ok([nonce.to_vec(), encrypted].concat())
+}
+
+pub fn open_deal_document(config: &Config, id: uuid::Uuid, raw: &[u8]) -> Result<Vec<u8>> {
+    let nonce = raw
+        .get(..12)
+        .ok_or_else(|| ApiError::invalid("Документ повреждён."))?;
+    cipher(config, b"NexSearch deal documents")?
+        .decrypt(
+            Nonce::from_slice(nonce),
+            Payload {
+                msg: &raw[12..],
+                aad: id.as_bytes(),
+            },
+        )
+        .map_err(|_| ApiError::invalid("Не удалось открыть документ исходным ключом хоста."))
+}

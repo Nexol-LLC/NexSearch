@@ -75,7 +75,7 @@ def install(app,db,employee):
     def targets(ident:UUID,user=Depends(employee)):
         current=company(user,ident)
         if user['role'] not in ('manager','director'):raise HTTPException(403,'Передача доступна руководителю отдела и директору')
-        if not current['is_client']:raise Conflict('Передавать можно клиентов, взятых в работу')
+        if current['lead_status'] not in ('new','processing','taken'):raise Conflict('Компанию с этим статусом нельзя передать')
         with db.transaction(user['id']) as c:
             people=c.execute("SELECT id,first_name,last_name,role,department FROM employees WHERE active AND approved AND login<>'host' ORDER BY last_name,first_name").fetchall()
         return {'employees':[p for p in people if may_manage(user,p) and str(p['id'])!=str(current['employee_id'])]}
@@ -93,19 +93,21 @@ def install(app,db,employee):
             if not target or not may_manage(user,target):raise NotFound('Получатель недоступен в пределах вашей должности')
             if str(source['id'])==str(target['id']):raise Conflict('Этот сотрудник уже отвечает за клиента')
             if lead['revision']!=body.revision:raise Conflict('Карточка изменилась. Откройте её заново перед передачей')
-            client=c.execute('SELECT * FROM employee_clients WHERE company_id=%s AND active FOR UPDATE',(ident,)).fetchone()
-            if not client or lead['status']!='taken':raise Conflict('Передавать можно клиентов, взятых в работу')
-            c.execute('DELETE FROM employee_clients WHERE company_id=%s',(ident,))
+            if lead['status'] not in ('new','processing','taken'):raise Conflict('Компанию с этим статусом нельзя передать')
+            client=c.execute('DELETE FROM employee_clients WHERE company_id=%s RETURNING *',(ident,)).fetchone()
+            in_work=lead['status']=='taken'
+            if in_work and (not client or not client['active']):raise Conflict('Карточка клиента в работе недоступна')
             c.execute('UPDATE employee_leads SET employee_id=%s,revision=revision+1,updated_at=now() WHERE company_id=%s',(target['id'],ident))
-            client.update(employee_id=target['id'],revision=client['revision']+1)
-            c.execute(sql.SQL('INSERT INTO employee_clients({}) VALUES({})').format(sql.SQL(',').join(map(sql.Identifier,client)),sql.SQL(',').join(sql.Placeholder() for _ in client)),tuple(client.values()))
+            if client:
+                client.update(employee_id=target['id'],revision=client['revision']+1)
+                c.execute(sql.SQL('INSERT INTO employee_clients({}) VALUES({})').format(sql.SQL(',').join(map(sql.Identifier,client)),sql.SQL(',').join(sql.Placeholder() for _ in client)),tuple(client.values()))
             tasks=c.execute("UPDATE followup_tasks SET employee_id=%s,assigned_by=%s,revision=revision+1 WHERE company_id=%s AND status='open' RETURNING id",(target['id'],user['id'],ident)).fetchall()
             c.execute('UPDATE company_contacts SET employee_id=%s WHERE company_id=%s',(target['id'],ident))
             if tasks:c.execute("UPDATE notifications SET read_at=COALESCE(read_at,now()) WHERE employee_id=%s AND kind LIKE 'task.%%' AND entity_id=ANY(%s)",(source['id'],[str(t['id']) for t in tasks]))
             details={'from_employee_id':str(source['id']),'to_employee_id':str(target['id']),'from_name':source['first_name']+' '+source['last_name'],'to_name':target['first_name']+' '+target['last_name'],'description':body.note,'open_tasks':len(tasks)}
             c.execute("INSERT INTO audit_events(employee_id,kind,entity_id,details) VALUES(%s,'company.transfer',%s,%s)",(user['id'],str(ident),Jsonb(details)))
             name=c.execute('SELECT name FROM companies WHERE id=%s',(ident,)).fetchone()['name']
-            for owner,title,text in [(target['id'],'Вам передан клиент',name+' · от '+details['from_name']),(source['id'],'Клиент передан',name+' · новый ответственный: '+details['to_name'])]:
+            for owner,title,text in [(target['id'],'Вам передан клиент' if in_work else 'Вам передана компания',name+' · от '+details['from_name']),(source['id'],'Клиент передан' if in_work else 'Компания передана',name+' · новый ответственный: '+details['to_name'])]:
                 notify(c,owner,'client.transferred',title,text,ident)
         for person in (source,target):db.events.publish(person['id'],'company.transfer',person['role'],person['department'])
         return {'transferred':True,'employee_id':target['id'],'open_tasks':len(tasks)}

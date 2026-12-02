@@ -1,0 +1,20 @@
+main:has(> #operations-view:not([hidden]) .today-brief) > .heading { display:none; }
+.today-brief-slot { min-width:0; }
+.today-brief { padding:clamp(16px,2vw,26px); border-radius:22px; display:grid; gap:16px; container-type:inline-size; }
+.brief-head h2 { margin:0; font-size:24px; letter-spacing:-.7px; }
+.brief-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:10px; align-items:start; }
+.brief-group { min-width:0; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--surface-2); }
+.brief-group > header { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; }
+.brief-group h3 { margin:0; font-size:14px; }
+.brief-group header > span { padding:1px 7px; border-radius:7px; background:var(--surface-3); color:var(--text-2); font-size:11px; font-variant-numeric:tabular-nums; }
+#workspace .brief-row { display:flex; justify-content:space-between; align-items:center; gap:7px; width:100%; padding:8px 4px; border:0; border-top:1px solid var(--line); border-radius:0; background:transparent; text-align:left; white-space:normal; }
+#workspace .brief-row:hover { background:var(--surface); }
+.brief-row > span:first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+.brief-row strong,.brief-row small { display:block; }
+.brief-row strong { color:var(--text); font-size:12px; }
+.brief-row small,.brief-empty { color:var(--muted); font-size:11px; }
+.brief-row .brief-row-date { text-align:right; font-variant-numeric:tabular-nums; }
+.brief-arrow { color:var(--muted); }
+.brief-empty { margin:8px 0; }
+#workspace .brief-link { margin-top:5px; border:0; min-height:30px; padding:3px 4px; background:transparent; color:var(--accent-text); font-size:12px; }
+#workspace .brief-link:hover { text-decoration:underline; }

@@ -15,6 +15,19 @@ def audit(kind,details):
 def read_package(branch,name,destination):
  data=subprocess.check_output(['git','--git-dir',str(CACHE/'repo.git'),'show','refs/remotes/origin/'+branch+':.updates/'+name])
  destination.write_bytes(data);return hashlib.sha256(data).hexdigest()
+def fetch_updates(repo):
+ for attempt in range(1,3):
+  print(f'GitHub: загрузка обновлений, попытка {attempt} из 2',flush=True)
+  try:
+   run('git','-c','http.version=HTTP/1.1','-c','http.lowSpeedLimit=1024',
+       '-c','http.lowSpeedTime=45','--git-dir',str(repo),'fetch','--atomic',
+       '--depth=1','--no-tags','--progress','origin',
+       '+refs/heads/host:refs/remotes/origin/host',
+       '+refs/heads/employe:refs/remotes/origin/employe',stdout=subprocess.DEVNULL,timeout=420)
+   return
+  except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
+   if attempt==2:raise
+   time.sleep(3)
 def verified(archive,role):
  # Bootstrap verifier is installed by the operator and refreshed after a signed deployment.
  sys.path.insert(0,str(BASE/'control'))
@@ -50,8 +63,39 @@ def configure_retry_units():
  if changed or not stamp.exists():
   run('systemctl','enable','--now','nexsearch-update.timer','nexsearch-update-retry.timer');stamp.write_text('1')
 
-def retry_needed(state):
+def host_retry_needed(state):
  return bool(state.get('host_deferred') or state.get('error') or (PACKAGES/'maintenance.json').exists() or native_pending())
+
+def pending_office_commit(state):
+ try:
+  metadata=json.loads((BASE/'current/package-info.json').read_text())
+  commit=metadata['source_commit']
+ except (OSError,ValueError,TypeError,KeyError):return None
+ if metadata.get('office_tunnel_auto') is not True or not isinstance(commit,str) or not commit:
+  return None
+ office=state.get('office_tunnel',{})
+ return None if office.get('source_commit')==commit and office.get('status')=='connected' else commit
+
+def retry_needed(state):
+ return host_retry_needed(state) or pending_office_commit(state) is not None
+
+def connect_office(state):
+ commit=pending_office_commit(state)
+ if not commit or native_pending() or state.get('host_deferred') or (PACKAGES/'maintenance.json').exists():
+  return
+ installer=BASE/'current/ubuntu/tunnel/install-from-cache.py'
+ from datetime import datetime,timezone
+ office={'source_commit':commit,'checked_at':datetime.now(timezone.utc).isoformat()}
+ try:
+  run('systemctl','is-active','--quiet','nexsearch.service')
+  run(str(BASE/'venv/bin/python'),str(installer),'--replace-tunnel',timeout=140)
+ except (OSError,subprocess.CalledProcessError,subprocess.TimeoutExpired) as error:
+  office.update(status='pending',message='Удалённый доступ ожидает подключения. Повтор через 5 минут.',error=type(error).__name__)
+  print(office['message'],flush=True)
+ else:
+  office.update(status='connected',message='Удалённый доступ проверен.')
+  print(office['message'],flush=True)
+ state['office_tunnel']=office
 
 def native_pending():
  try:
@@ -145,7 +189,11 @@ def main():
  except (OSError,ValueError):state={'packages':{}}
  configure_retry_units()
  if '--configure-schedule' in sys.argv:return
- if '--retry' in sys.argv and not retry_needed(state):return
+ if '--retry' in sys.argv and not host_retry_needed(state):
+  if pending_office_commit(state) is not None:
+   connect_office(state)
+   atomic(path,state)
+  return
  from datetime import datetime,timezone
  state.update(checked_at=datetime.now(timezone.utc).isoformat(),schedule='10:00 Europe/Moscow',message='Проверяем GitHub')
  try:
@@ -154,7 +202,7 @@ def main():
    state['message']=state.get('host_deferred','Продолжаем переход на Rust при следующем автоматическом повторе');return
   repo=CACHE/'repo.git'
   if not repo.exists():run('git','init','--bare',str(repo));run('git','--git-dir',str(repo),'remote','add','origin','https://github.com/Nexol-LLC/NexSearch.git')
-  run('git','--git-dir',str(repo),'fetch','--depth=1','origin','+refs/heads/host:refs/remotes/origin/host','+refs/heads/employe:refs/remotes/origin/employe',stdout=subprocess.DEVNULL)
+  fetch_updates(repo)
   for role,name in [('EmployeeWindows','employee-windows.zip'),('EmployeeMac','employee-mac.zip')]:
    archive=CACHE/name
    try:digest=read_package('employe',name,archive)
@@ -170,5 +218,7 @@ def main():
  except Exception as error:
   (PACKAGES/'maintenance.json').unlink(missing_ok=True)
   state.update(message='Обновление не завершено; рабочая версия сохранена',error=type(error).__name__);audit('update.failed',{'error':type(error).__name__});raise
- finally:atomic(path,state)
+ finally:
+  try:connect_office(state)
+  finally:atomic(path,state)
 if __name__=='__main__':main()

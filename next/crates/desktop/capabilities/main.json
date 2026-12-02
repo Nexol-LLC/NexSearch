@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Только локальное главное окно предварительной версии",
+  "description": "Только локальное главное окно NexSearch",
   "local": true,
   "webviews": [
     "main"
@@ -18,9 +18,12 @@
     "allow-service-bounds",
     "allow-service-reload",
     "allow-service-back",
+    "allow-assistant-service-open",
+    "allow-assistant-service-read",
+    "allow-deal-map",
+    "allow-deal-document",
     "allow-workspace-get",
     "allow-workspace-save",
-    "allow-workspace-recommendations",
     "allow-custom-service-show",
     "allow-export-pdf",
     "allow-notify-employee",

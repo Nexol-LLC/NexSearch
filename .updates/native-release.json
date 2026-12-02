@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "source_commit": "f94449ff59fb076366750843b5cf8e8d196bf7f1",
+  "source_commit": "69f2836b703da157af41dfd01eaf812d09272a09",
   "packages": {
     "employee-mac-local.zip": {
       "role": "EmployeeMac",

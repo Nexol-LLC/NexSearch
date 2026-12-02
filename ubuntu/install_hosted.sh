@@ -4,7 +4,7 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 [[ ! -f /etc/nexsearch/host.env ]] || { echo 'Хост уже установлен; существующая база сохранена.'; exit 1; }
 apt-get update
-apt-get install -y python3 python3-venv postgresql postgresql-contrib git ca-certificates ufw avahi-daemon
+apt-get install -y python3 python3-venv postgresql postgresql-contrib git ca-certificates ufw avahi-daemon poppler-utils
 id nexsearch >/dev/null 2>&1 || useradd --system --home /var/lib/nexsearch --shell /usr/sbin/nologin nexsearch
 install -d -m 0755 /opt/nexsearch/releases/initial /opt/nexsearch/control
 install -d -m 0750 -o root -g nexsearch /etc/nexsearch /var/lib/nexsearch-updates /var/lib/nexsearch-updates/packages

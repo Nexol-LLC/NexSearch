@@ -66,4 +66,20 @@ for(const part of drag.parts){assert.equal(part[0],1.25);assert.equal(part[1],9.
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/tractor-body20.js'),'utf8'),context);
 const metadata=vm.runInContext('TRACTOR_BODY20',context),body=zlib.gunzipSync(Buffer.from(metadata.data,'base64'));
 assert.equal(body.readUInt32LE(80),36783);assert.equal(body.length,84+36783*50);assert(metadata.min[0]>40);assert(metadata.max[1]>60);
-console.log('Side-by-side lanes, oversize clearance, cargo picking, centre of gravity, smooth type changes, cancelled flights, viewport fit and original STL passed.');
+// The front raised Jumba deck spans the trailer width, without changing the
+// lower load floor used by packing and axle moment calculations.
+const deck=vm.runInContext(`(()=>{
+ const vehicle={group:'truck',id:'pdf-jumba4',L:11130,W:3000,H:4000,maxPayload:45000,trailer:{loadingHeight:900}};
+ const before=JSON.stringify(getSections(vehicle));sceneBuild(vehicle,0,[vehicle]);
+ let deck;_vehGroup.traverse(o=>{if(o.name==='jumba-front-deck')deck=o});
+ const box={id:91,x:1000,y:500,z:0,l:1200,w:800,h:1500,invalid:true,item:{ci:0,name:'Паллета',weight:500},zone:{type:'truck',truck:0,section:0}};
+ sceneBoxes([box],['#337799'],null);
+ const fill=_cargoGroup.children.find(o=>o.isMesh),edge=_cargoGroup.children.find(o=>o.isLineSegments);
+ sceneHighlightCargo21(0,true);
+ return {width:deck.geometry.parameters.depth,top:deck.position.y+deck.geometry.parameters.height/2,unchanged:before===JSON.stringify(getSections(vehicle)),fill:fill.material.color.getHexString(),edge:edge.material.color.getHexString(),world:boxWorld(box)};
+})()`,context);
+assert.equal(deck.width,3);assert(Math.abs(deck.top-.3)<1e-9);assert.equal(deck.unchanged,true);assert.equal(deck.fill,'337799');assert.equal(deck.edge,'337799');
+tick(1900);
+assert(vm.runInContext(`_selectedId===91&&_highlightCi21===0`,context));
+for(const axis of ['x','y','z'])assert(Math.abs(vm.runInContext('_orbit.target.'+axis,context)-deck.world[axis])<1e-9,'palette centres the selected cargo');
+console.log('Side-by-side lanes, oversize clearance, cargo picking, centre of gravity, smooth flights, original STL, full-width Jumba deck and cargo colour focus passed.');

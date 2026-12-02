@@ -417,6 +417,11 @@ impl Bridge {
     pub async fn has_session(&self) -> bool {
         self.session.read().await.token.is_some()
     }
+    pub async fn current_employee(&self) -> Option<Uuid> {
+        let session = self.session.read().await;
+        session.token.as_ref()?;
+        session.profile.as_ref()?["id"].as_str()?.parse().ok()
+    }
     /// Prepare the legacy address without authorizing a cached token/profile.
     /// Trust is checked afresh when discovery reconnects to the address.
     pub async fn prepare_legacy_session(&self) {
@@ -589,13 +594,13 @@ impl Bridge {
         if path == "/api/client/update/status" {
             return Reply::json(
                 200,
-                json!({"current_version":"2.0.0-alpha.1","version":"2.0.0-alpha.1","status":"Предварительная версия перехода. Рабочее обновление ещё не опубликовано.","supports_restart":false}),
+                json!({"current_version":"2.0.0-alpha.1","version":"2.0.0-alpha.1","status":"Обновление пока недоступно.","supports_restart":false}),
             );
         }
         if path.starts_with("/api/client/") {
             return Reply::json(
                 409,
-                json!({"error":"Эта системная операция ещё переносится на Rust. Рабочая 1.6.7 остаётся отдельно."}),
+                json!({"error":"Эта системная операция недоступна в настольном приложении."}),
             );
         }
         let Some(endpoint) = endpoint else {

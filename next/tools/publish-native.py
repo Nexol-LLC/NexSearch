@@ -43,13 +43,16 @@ def main():
     assert key.public_key().public_bytes(serialization.Encoding.Raw,serialization.PublicFormat.Raw)==public.public_bytes(serialization.Encoding.Raw,serialization.PublicFormat.Raw),'Signing key does not match installed trust'
     package=load(ROOT/'next/tools/package-native.py','native_package')
     a.output.mkdir(parents=True,exist_ok=True)
+    connector=a.output/'host-office-connect.zip'
+    load(ROOT/'ubuntu/tunnel/release.py','tunnel_release').build(connector,commit)
+    assert verify(connector,public,commit,version)['role']=='OfficeTunnel'
     with tempfile.TemporaryDirectory() as folder:
         windows=Path(folder)
         for src,dest in [('nexsearch.exe','NexSearch.exe'),('nexsearch-maintenance.exe','NexSearch Maintenance.exe')]:shutil.copy2(a.input/'native-EmployeeWindows'/src,windows/dest)
         for role,binaries,name in [('HostUbuntu',a.input/'native-HostUbuntu','host-linux'),('EmployeeWindows',windows,'employee-windows'),('EmployeeMac',a.input/'native-EmployeeMac','employee-mac')]:
-            package.build(role,binaries,a.output/(name+'.zip'),key,commit,version=version)
+            package.build(role,binaries,a.output/(name+'.zip'),key,commit,version=version,
+                          office_package=connector if role=='HostUbuntu' else None)
             if role.startswith('Employee'):package.build(role,binaries,a.output/(name+'-local.zip'),key,commit,ROOT/'deployment/local-client-trust.json',version=version)
-    load(ROOT/'ubuntu/tunnel/release.py','tunnel_release').build(a.output/'host-office-connect.zip',commit)
     manifests={path.name:verify(path,public,commit,version) for path in sorted(a.output.glob('*.zip'))}
     assert len(manifests)==6
     (a.output/'native-release.json').write_text(json.dumps({'version':version,'source_commit':commit,'packages':{name:{k:m[k] for k in ('role','runtime') if k in m} for name,m in manifests.items()}},indent=2))

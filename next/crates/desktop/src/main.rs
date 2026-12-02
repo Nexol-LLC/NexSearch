@@ -12,6 +12,10 @@ use printing::export_pdf;
 mod notifications;
 mod workspace;
 use workspace::*;
+mod assistant_services;
+use assistant_services::*;
+mod deal_document;
+mod deal_map;
 #[derive(serde::Deserialize)]
 struct RuntimeConnection {
     endpoint: String,
@@ -87,8 +91,9 @@ async fn save_file(app: tauri::AppHandle, bytes: Vec<u8>, name: String) -> Resul
         temp.write_all(&bytes)
             .and_then(|_| temp.as_file().sync_all())
             .map_err(|_| "Не удалось записать файл")?;
-        temp.persist(path)
-            .map_err(|_| "Не удалось сохранить файл. Проверьте, не открыт ли он в Excel.")?;
+        temp.persist(&path).map_err(
+            |_| "Не удалось сохранить файл. Проверьте, не открыт ли он в другом приложении.",
+        )?;
         Ok(true)
     })
     .await
@@ -172,6 +177,7 @@ fn main() {
             let home = nexsearch_updates::client::employee_home(bridge.host_id())
                 .unwrap_or(app.path().app_data_dir()?.join("employee"));
             std::fs::create_dir_all(&home)?;
+            app.manage(deal_document::DocumentCache(home.join("docs")));
             let instance = std::fs::OpenOptions::new()
                 .read(true)
                 .write(true)
@@ -201,7 +207,7 @@ fn main() {
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
             )
-            .title("NexSearch 2.0")
+            .title("NexSearch")
             .initialization_script(&appearance_script)
             .disable_drag_drop_handler()
             .inner_size(1280., 850.)
@@ -228,9 +234,12 @@ fn main() {
             service_bounds,
             service_reload,
             service_back,
+            assistant_service_open,
+            assistant_service_read,
+            deal_map::deal_map,
+            deal_document::deal_document,
             workspace_get,
             workspace_save,
-            workspace_recommendations,
             custom_service_show,
             notifications::notify_employee,
             notifications::notifications_clear
