@@ -1,4 +1,4 @@
-use serde_json::{Value, json};
+use serde_json::Value;
 use tauri::Manager;
 
 const WINDOW: &str = "assistant-public-service";
@@ -120,7 +120,7 @@ pub async fn assistant_service_read(app: tauri::AppHandle) -> Result<Value, Stri
                 if !relevant.contains(line){relevant.push(line.clone())}
             }
             let site=if url.host_str().is_some_and(|s|s.ends_with("tkblack.ru")){"VIP-калькулятор ТК Блэк"}else{"Яндекс Карты"};
-            Ok(json!({"site":site,"lines":relevant}))
+            Ok(serde_json::json!({"site":site,"lines":relevant}))
         }).await.map_err(|_|"Чтение окна прервано")?
     }
 }
