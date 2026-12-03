@@ -1,5 +1,5 @@
 use crate::{
-    Host,
+    Host, RequestContext,
     db::{self, Employee},
     error::{ApiError, Result},
 };
@@ -13,6 +13,7 @@ use rand::{RngCore, rngs::OsRng};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::time::{Duration, Instant};
+use tokio::sync::OwnedSemaphorePermit;
 use uuid::Uuid;
 
 fn hasher() -> Argon2<'static> {
@@ -31,6 +32,70 @@ pub fn hash_password(password: &str) -> Result<String> {
         .map(|s| s.to_string())
         .map_err(|_| ApiError::invalid("Не удалось защитить пароль"))
 }
+
+fn password_slot(host: &Host) -> Result<OwnedSemaphorePermit> {
+    host.password_slots
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| {
+            ApiError(
+                StatusCode::TOO_MANY_REQUESTS,
+                "Вход занят. Повторите через несколько секунд.".into(),
+            )
+        })
+}
+
+async fn protect_password(password: String, permit: OwnedSemaphorePermit) -> Result<String> {
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        hash_password(&password)
+    })
+    .await
+    .map_err(|_| ApiError::invalid("Не удалось защитить пароль"))?
+}
+
+pub(crate) async fn reset_employee_password(c: &RequestContext<'_>, id: Uuid) -> Result<Value> {
+    if c.actor.role != "director" {
+        return Err(ApiError::denied(
+            "Сбрасывать пароли сотрудников может генеральный директор",
+        ));
+    }
+    if id == c.actor.id {
+        return Err(ApiError::invalid("Выберите другого сотрудника"));
+    }
+    let password = c.body["password"]
+        .as_str()
+        .filter(|s| (8..=256).contains(&s.chars().count()))
+        .ok_or_else(|| ApiError::invalid("Новый пароль должен содержать от 8 до 256 символов"))?
+        .to_owned();
+    let hash = protect_password(password, password_slot(c.host)?).await?;
+    let mut tx = db::transaction(&c.host.pool, Some(c.actor), false).await?;
+    let updated =
+        sqlx::query("UPDATE employees SET password_hash=$1 WHERE id=$2 AND login<>'host'")
+            .bind(hash)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    if updated.rows_affected() == 0 {
+        return Err(ApiError::missing());
+    }
+    sqlx::query("DELETE FROM sessions WHERE employee_id=$1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    db::audit(
+        &mut tx,
+        c.actor.id,
+        "employee.password_reset",
+        &id.to_string(),
+        json!({}),
+        c.ip,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(json!({"updated":true}))
+}
+
 pub async fn authenticate(host: &Host, token: &str, ip: &str) -> Result<Employee> {
     if token.is_empty() || token.len() > 256 {
         return Err(ApiError::unauthorized());
@@ -85,16 +150,7 @@ pub async fn enter(host: &Host, body: Value, register: bool, ip: &str) -> Result
     let computer = db::text(&body, "computer_name", 128, false)?;
     throttle(host, ip, if register { "register" } else { &login }).await?;
     // Bound both running and queued expensive password operations.
-    let permit = host
-        .password_slots
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| {
-            ApiError(
-                StatusCode::TOO_MANY_REQUESTS,
-                "Вход занят. Повторите через несколько секунд.".into(),
-            )
-        })?;
+    let permit = password_slot(host)?;
     let mut tx = db::transaction(&host.pool, None, true).await?;
     let person = if register {
         let first = db::text(&body, "first_name", 100, true)?;
@@ -104,12 +160,7 @@ pub async fn enter(host: &Host, body: Value, register: bool, ip: &str) -> Result
         if !["logist", "manager", "director"].contains(&role) {
             return Err(ApiError::invalid("Неизвестная должность"));
         }
-        let hash = tokio::task::spawn_blocking(move || {
-            let _permit = permit;
-            hash_password(&password)
-        })
-        .await
-        .map_err(|_| ApiError::invalid("Вход прерван"))??;
+        let hash = protect_password(password, permit).await?;
         sqlx::query("SELECT pg_advisory_xact_lock(73142002)")
             .execute(&mut *tx)
             .await?;
@@ -162,11 +213,21 @@ pub async fn enter(host: &Host, body: Value, register: bool, ip: &str) -> Result
         })
         .await
         .unwrap_or(false);
-        let value = row
-            .filter(|v| valid && v["active"] == true)
-            .ok_or_else(|| {
-                ApiError(StatusCode::UNAUTHORIZED, "Неверный логин или пароль".into())
-            })?;
+        let invalid_credentials =
+            || ApiError(StatusCode::UNAUTHORIZED, "Неверный логин или пароль".into());
+        let value = row.filter(|_| valid).ok_or_else(invalid_credentials)?;
+        // Hold a shared row lock through session creation. A competing reset
+        // either revokes this session or changes the hash before we can log in.
+        let current: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM employees WHERE id=$1 AND password_hash=$2 AND active FOR SHARE",
+        )
+        .bind(db::id(&value, "id")?)
+        .bind(value["password_hash"].as_str())
+        .fetch_optional(&mut *tx)
+        .await?;
+        if current.is_none() {
+            return Err(invalid_credentials());
+        }
         Employee::from_row(value)?
     };
     let mut bytes = [0u8; 32];

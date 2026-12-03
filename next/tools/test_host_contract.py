@@ -106,6 +106,46 @@ def test_existing_password_and_session_are_accepted_without_hash_leaks(service,p
     wrong=session.post(base+'/api/auth/login',json={'login':'alice','password':'wrong','device_id':'invalid-device'},timeout=10)
     assert wrong.status_code==401
 
+def test_director_can_reset_an_employee_password_and_revoke_every_session(service, people):
+    session, base, db, _ = service
+    old_password = 'old-password-123'
+    new_password = ' новая фраза 123 '
+    account = session.post(base+'/api/auth/register', json={
+        'login': 'password-reset-fixture', 'first_name': 'Проверка', 'last_name': 'Пароля',
+        'password': old_password, 'device_id': 'reset-original', 'computer_name': 'Original',
+    }, timeout=10)
+    account.raise_for_status()
+    employee = account.json()['employee']
+    path = '/api/admin/employees/'+employee['id']+'/password'
+
+    def login(password):
+        return session.post(base+'/api/auth/login', json={
+            'login': employee['login'], 'password': password, 'device_id': 'reset-second',
+            'computer_name': 'Second',
+        }, timeout=10)
+
+    two = login(old_password)
+    two.raise_for_status()
+    tokens = [account.json()['token'], two.json()['token']]
+    for role, allowed in [('manager', False), ('director', True)]:
+        listing = request(service, people, role, 'GET', '/api/admin/employees')
+        assert listing.json()['can_reset_password'] is allowed
+    for role in ['alice', 'manager']:
+        assert request(service, people, role, 'PATCH', path, json={'password': new_password}).status_code == 403
+    assert request(service, people, 'director', 'PATCH', path, json={'password': 'short'}).status_code == 422
+
+    reset = request(service, people, 'director', 'PATCH', path, json={'password': new_password})
+    assert reset.status_code == 200 and reset.json() == {'updated': True}, reset.text
+    for token in tokens:
+        assert session.get(base+'/api/me', headers={'Authorization': 'Bearer '+token}, timeout=5).status_code == 401
+    assert login(old_password).status_code == 401
+    new_login = login(new_password)
+    assert new_login.status_code == 200 and new_login.json()['employee']['id'] == employee['id']
+    assert 'password_hash' not in new_login.text
+    with db.transaction(admin=True) as conn:
+        event = conn.execute("SELECT employee_id, details FROM audit_events WHERE kind='employee.password_reset' AND entity_id=%s", (employee['id'],)).fetchall()
+        assert event == [{'employee_id': UUID(people['director']['id']), 'details': {}}]
+
 @pytest.fixture(scope='module')
 def company(service,people):
     _,_,db,_=service;ident=uuid4();other=uuid4()
