@@ -30,6 +30,8 @@ def build(output, commit, offline_archive=None):
         raise ValueError('FRP download checksum mismatch')
     files = {'office-tunnel.signed.json': canonical(signed), archive_name: archive,
              'envelope.py': (HERE / 'envelope.py').read_bytes(),
+             'setup-assistant.py': (HERE / 'setup-assistant.py').read_bytes(),
+             'check.py': (HERE / 'check.py').read_bytes(),
              'connect-office.sh': (HERE / 'connect-release.sh').read_bytes(),
              'README.txt': (HERE / 'RELEASE-README.txt').read_bytes()}
     files = {name: data.replace(b'\r\n', b'\n') if name.endswith(('.sh', '.py')) else data

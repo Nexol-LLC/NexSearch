@@ -30,4 +30,10 @@ if bundled != expected:
 PY
 fi
 cp -- "$bundle_dir/frp_0.71.1_linux_amd64.tar.gz" "$private_dir/"
-bash "$private_dir/connect-office.sh" "$@"
+result=0
+if [ -f "$private_dir/assistant-relay.json" ]; then
+  "$python_bin" "$bundle_dir/setup-assistant.py" "$private_dir/assistant-relay.json" \
+    "$private_dir/internet-access.json" || result=1
+fi
+bash "$private_dir/connect-office.sh" "$@" || result=1
+exit "$result"
