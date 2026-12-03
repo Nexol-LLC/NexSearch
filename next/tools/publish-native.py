@@ -55,10 +55,13 @@ def main():
             package.build(role,binaries,a.output/(name+'.zip'),key,commit,version=version,
                           office_package=connector if role=='HostUbuntu' else None)
             if role.startswith('Employee'):package.build(role,binaries,a.output/(name+'-local.zip'),key,commit,ROOT/'deployment/local-client-trust.json',version=version)
-    manifests={path.name:verify(path,public,commit,version) for path in sorted(a.output.glob('*.zip'))}
     expected={'host-linux.zip','host-office-connect.zip','employee-windows.zip','employee-windows-local.zip'}
-    if not a.windows_only:expected.update({'employee-mac.zip','employee-mac-local.zip'})
-    assert set(manifests)==expected
+    mac_packages={'employee-mac.zip','employee-mac-local.zip'}
+    if not a.windows_only:expected.update(mac_packages)
+    manifests={name:verify(a.output/name,public,commit,version) for name in sorted(expected)}
+    previous={path.name for path in a.output.glob('*.zip')}-expected
+    assert previous<=(mac_packages if a.windows_only else set())
+    for name in previous:(a.output/name).unlink()
     (a.output/'native-release.json').write_text(json.dumps({'version':version,'source_commit':commit,'packages':{name:{k:m[k] for k in ('role','runtime') if k in m} for name,m in manifests.items()}},indent=2))
     print(f'All {len(manifests)} packages verified with the installed-client reader; ready for atomic promotion.')
     if not a.promote:return
