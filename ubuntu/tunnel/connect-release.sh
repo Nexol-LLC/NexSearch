@@ -34,6 +34,15 @@ result=0
 if [ -f "$private_dir/assistant-relay.json" ]; then
   "$python_bin" "$bundle_dir/setup-assistant.py" "$private_dir/assistant-relay.json" \
     "$private_dir/internet-access.json" || result=1
+  if "$python_bin" "$bundle_dir/setup-assistant.py" --https "$private_dir/internet-access.json"; then
+    fallback=nexsearch-tunnel-office.service
+    if systemctl is-enabled --quiet "$fallback" || systemctl is-active --quiet "$fallback"; then
+      systemctl disable --now "$fallback" || result=1
+    fi
+  else
+    result=1
+  fi
+else
+  bash "$private_dir/connect-office.sh" "$@" || result=1
 fi
-bash "$private_dir/connect-office.sh" "$@" || result=1
 exit "$result"

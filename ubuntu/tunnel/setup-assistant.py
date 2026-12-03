@@ -17,10 +17,12 @@ VPS = '104.171.129.16'
 MODEL = 'qwen3.8-flash-next'
 PORT = 18081
 RELAY = 'nexsearch-ai-client.service'
+HTTPS_RELAY = 'nexsearch-https-client.service'
 HOST = 'nexsearch.service'
 CONFIG = Path('/etc/nexsearch-ai')
-PROXY = Path('/usr/local/libexec/nexsearch-ai-ssh-proxy.py')
+PROXY = CONFIG / 'ssh-proxy.py'
 UNIT = Path('/etc/systemd/system') / RELAY
+HTTPS_UNIT = Path('/etc/systemd/system') / HTTPS_RELAY
 DROPIN = Path('/etc/systemd/system/nexsearch.service.d/55-assistant-relay.conf')
 
 
@@ -106,9 +108,12 @@ def model_ok(token):
         conn.close()
 
 
-def relay_unit():
+def relay_unit(https=False):
+    description = 'NexSearch public HTTPS relay' if https else 'NexSearch private model relay'
+    forwarding = ('-R 127.0.0.1:18743:127.0.0.1:8743 nexsearch-https-client' if https
+                  else f'-L 127.0.0.1:{PORT}:127.0.0.1:18080 nexsearch-ai-client')
     return f"""[Unit]
-Description=NexSearch office connection to the private model relay
+Description={description}
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=0
@@ -116,7 +121,7 @@ StartLimitIntervalSec=0
 [Service]
 User=nexsearch
 Group=nexsearch
-ExecStart=/usr/bin/ssh -F /dev/null -N -T -i {CONFIG}/relay.key -o IdentityAgent=none -o IdentitiesOnly=yes -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=yes -o UserKnownHostsFile={CONFIG}/known_hosts -o HostKeyAlgorithms=ssh-ed25519 -o "ProxyCommand=/usr/bin/python3 {PROXY} proxy" -L 127.0.0.1:{PORT}:127.0.0.1:18080 nexsearch-ai-client@{VPS}
+ExecStart=/usr/bin/ssh -F /dev/null -N -T -i {CONFIG}/relay.key -o IdentityAgent=none -o IdentitiesOnly=yes -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=yes -o UserKnownHostsFile={CONFIG}/known_hosts -o HostKeyAlgorithms=ssh-ed25519 -o "ProxyCommand=/usr/bin/python3 {PROXY} proxy" {forwarding}@{VPS}
 Restart=always
 RestartSec=5
 NoNewPrivileges=yes
@@ -146,9 +151,8 @@ def activate(settings_path, profile_path):
     CONFIG.mkdir(exist_ok=True, mode=0o750)
     os.chown(CONFIG, 0, account.pw_gid)
     CONFIG.chmod(0o750)
-    PROXY.parent.mkdir(exist_ok=True, mode=0o755)
     relay_parts = [
-        write(PROXY, Path(__file__).read_bytes()),
+        write(PROXY, Path(__file__).read_bytes(), 0o640, 0, account.pw_gid),
         write(CONFIG / 'relay.key', settings['ssh_key'].encode(), 0o600, account.pw_uid, account.pw_gid),
         write(CONFIG / 'known_hosts', settings['known_hosts'].encode()),
         write(UNIT, relay_unit()),
@@ -190,8 +194,23 @@ def activate(settings_path, profile_path):
     print('Office assistant activated via the authenticated Qwen relay.')
 
 
+def activate_https(profile_path):
+    from check import check
+
+    profile = json.loads(profile_path.read_text(encoding='utf-8'))
+    check(dict(profile, url='https://127.0.0.1:8743'))
+    if write(HTTPS_UNIT, relay_unit(https=True)):
+        systemctl('daemon-reload')
+        systemctl('restart', HTTPS_RELAY)
+    systemctl('enable', '--now', HTTPS_RELAY)
+    wait_for(lambda: check(profile), 65, 'Office HTTPS through SSH is not reachable')
+    print('Office HTTPS is reachable through SSH with the pinned certificate.')
+
+
 if __name__ == '__main__':
     if sys.argv[1:] == ['proxy']:
         proxy()
+    elif len(sys.argv) == 3 and sys.argv[1] == '--https':
+        activate_https(Path(sys.argv[2]))
     else:
         activate(*(Path(value) for value in sys.argv[1:]))
