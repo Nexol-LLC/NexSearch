@@ -6,8 +6,8 @@
     {
       "source": "network/web/assistant_workspace.js",
       "destination": "assets/assistant_workspace.js",
-      "source_sha256": "aadb27677e22f9d2228d9e37512e4ba20ebbf5a14f8880eed3594c5299c70364",
-      "sha256": "aadb27677e22f9d2228d9e37512e4ba20ebbf5a14f8880eed3594c5299c70364",
+      "source_sha256": "3fc705589b617b03f73136ab79bfe328ad83b6fdb48a25e58ca4395b611f1f46",
+      "sha256": "3fc705589b617b03f73136ab79bfe328ad83b6fdb48a25e58ca4395b611f1f46",
       "adaptation": null
     },
     {
@@ -48,8 +48,8 @@
     {
       "source": "network/web/task_workspace.css",
       "destination": "assets/task_workspace.css",
-      "source_sha256": "30eae4e696a14326a798b1979f0cb5bea393974e16e9b95866ab719cf8e1df21",
-      "sha256": "30eae4e696a14326a798b1979f0cb5bea393974e16e9b95866ab719cf8e1df21",
+      "source_sha256": "c9e23581caba8938a06631dcde3ace4235451fa176959faddac62793c2bdba4d",
+      "sha256": "c9e23581caba8938a06631dcde3ace4235451fa176959faddac62793c2bdba4d",
       "adaptation": null
     },
     {

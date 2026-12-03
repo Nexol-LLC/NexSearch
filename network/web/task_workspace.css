@@ -134,6 +134,7 @@
 #task-ai-question { display: grid; gap: 6px; margin: 0 14px 9px; padding: 9px 11px; border-radius: 10px; background: var(--accent-soft); color: var(--text); font-size: 13px; }
 #task-ai-question .assistant-links:empty { display: none; }
 #task-ai-form { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 8px; padding: 10px 13px 13px; border-top: 1px solid var(--line); }
+#task-ai-status { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 12px; }
 #workspace #task-ai-input { margin: 0; width: 100%; resize: vertical; min-height: 52px; max-height: 120px; background: var(--surface-2); font-size: 13px; }
 #workspace #task-ai-send { align-self: stretch; padding: 6px 12px; font-size: 12px; }
 @media(max-width:1050px) { .assistant-layout { grid-template-columns: minmax(155px,190px) minmax(0,1fr); gap: 9px; } }

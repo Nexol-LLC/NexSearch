@@ -18,8 +18,9 @@ assistantPage.innerHTML=`
     <div id="task-ai-thread" role="log" aria-live="polite"></div>
     <div id="task-ai-question" hidden></div>
     <form id="task-ai-form">
+     <p id="task-ai-status" role="status" hidden></p>
      <label for="task-ai-input" class="sr-only16">Поручение ассистенту</label>
-     <textarea id="task-ai-input" rows="2" maxlength="1200"></textarea>
+     <textarea id="task-ai-input" rows="2" maxlength="1200" aria-describedby="task-ai-status"></textarea>
      <button type="submit" class="primary" id="task-ai-send">Отправить</button>
     </form>
    </section>
@@ -84,15 +85,18 @@ async function loadAssistantHistory(state,more=false){
  state.enabled=Boolean(data.enabled);
  state.chats=more?[...new Map([...state.chats,...data.chats].map(chat=>[chat.id,chat])).values()]:data.chats;
  state.moreChats=data.has_more;
+ state.historyError='';
 }
 function refreshAssistantHistory(state){
- void loadAssistantHistory(state).then(()=>renderAssistantHistory(state)).catch(()=>{});
+ void loadAssistantHistory(state).then(()=>{
+  if(assistantSession===state)renderAssistant();
+ }).catch(()=>{});
 }
 function syncAssistant(){
  const actor=user?.id;
  if(assistantSession?.actor===actor||!actor)return;
  const state={actor,enabled:null,chatId:crypto.randomUUID(),title:'',turn:null,question:null,log:[],scope:null,
-  busy:false,error:'',retry:null,before:null,chats:[],moreChats:false,initialized:false,historyRequest:0};
+  busy:false,error:'',historyError:'',retry:null,before:null,chats:[],moreChats:false,initialized:false,historyRequest:0};
  assistantSession=state;aiPart('input').value='';
  void initializeAssistantHistory(state);
 }
@@ -101,7 +105,7 @@ async function initializeAssistantHistory(state){
   await loadAssistantHistory(state);
   if(assistantSession===state&&state.chats.length&&!state.explicitChat&&!state.busy)await fetchAssistantConversation(state,state.chats[0].id);
  }catch(error){
-  if(assistantSession===state){state.enabled=false;state.error=error.message}
+  if(assistantSession===state)state.historyError=error.message;
  }finally{
   if(assistantSession===state){state.initialized=true;renderAssistant()}
  }
@@ -367,9 +371,11 @@ function renderAssistant(){
  $('#assistant-chat-title').textContent=state.title||'Рабочий диалог';
  const question=state.question;
  aiPart('scope').textContent=state.scope?.name||'NexSearch';
- aiPart('input').disabled=state.busy||!state.initialized||!state.enabled;
- aiPart('send').disabled=aiPart('input').disabled;
+ aiPart('send').disabled=state.busy||!state.initialized;
  aiPart('reset').disabled=state.busy||!state.initialized;
+ const status=aiPart('status');
+ status.textContent=!state.initialized?'Загружаю историю чатов…':state.historyError?'История чатов недоступна. Можно написать новый запрос.':state.enabled===false?'Ассистент на хосте пока не подключён. Черновик можно набрать.':'';
+ status.hidden=!status.textContent;
  aiPart('send').textContent=question?'Ответить':'Отправить';
  aiPart('input').placeholder=question?'Напишите ответ':'Спросите о клиенте, задаче или перевозке';
  const area=aiPart('question');area.hidden=!question;
@@ -391,7 +397,7 @@ function renderAssistant(){
   const body=item.state==='transport'?assistantTransport(item,reviews.get(item.turn)):assistantResult(item);
   return `<div class="assistant-turn" data-ai-entry="${index}">${body}</div>`;
  }).join('')||`
-  <div class="assistant-welcome"><span aria-hidden="true">✦</span><h2>Чем помочь?</h2><p>${!state.initialized?'Загружаю историю чатов…':state.enabled?'Спросите о клиенте, проверьте ставку или поручите задачу.':'ИИ на хосте ещё не подключён.'}</p>${state.enabled?promptButtons(initialPrompts):''}</div>`;
+  <div class="assistant-welcome"><span aria-hidden="true">✦</span><h2>Чем помочь?</h2><p>Спросите о клиенте, проверьте ставку или поручите задачу.</p>${state.enabled?promptButtons(initialPrompts):''}</div>`;
  thread.innerHTML=(state.before?'<button type="button" data-ai-older>Предыдущие сообщения</button>':'')+content;
  for(const [turn,title] of opened){
   const details=[...(thread.querySelector(`[data-ai-entry="${turn}"]`)?.querySelectorAll('details')||[])].find(node=>node.querySelector('summary')?.textContent===title);
@@ -430,7 +436,7 @@ function pushAssistant(state,item){
 
 async function sendAssistant(text,selectedCompany=null){
  const state=assistantSession, message=text.trim();
- if(!state?.enabled||state.busy||!message)return;
+ if(!state?.initialized||state.busy||!message)return;
  const turn=state.retry?.message===message?state.retry.id:crypto.randomUUID();
  state.retry={id:turn,message};state.busy=true;state.error='';state.pendingMessage=message;aiPart('input').value='';renderAssistant();
  try{
@@ -440,6 +446,7 @@ async function sendAssistant(text,selectedCompany=null){
   })});
   if(assistantSession!==state)return;
   if(!result.state)throw Error('Ассистент отключён на хосте.');
+  state.enabled=true;
   state.turn=result.turn;state.retry=null;state.pendingMessage=null;state.mailMessage=null;state.question=result.state==='question'?result:null;
   pushAssistant(state,{mine:true,text:message});
   pushAssistant(state,result);
@@ -456,10 +463,11 @@ async function sendAssistant(text,selectedCompany=null){
   if(result.navigate&&result.actions?.[0])await openAssistantSource(result.actions[0].kind,result.actions[0].id);
  }catch(error){
   if(assistantSession!==state)return;
-  state.error=error.message;aiPart('input').value=message;
+  state.error=error.message;
+  if(!aiPart('input').value)aiPart('input').value=message;
   if(error.status===409){await fetchAssistantConversation(state,state.chatId).catch(()=>{});if(assistantSession===state)state.error=error.message}
  }finally{
-  if(assistantSession===state){state.busy=false;state.pendingMessage=null;state.enriching=false;renderAssistant();if(view==='assistant'&&!aiPart('input').disabled)aiPart('input').focus()}
+  if(assistantSession===state){state.busy=false;state.pendingMessage=null;state.enriching=false;renderAssistant();if(view==='assistant')aiPart('input').focus()}
  }
 }
 
@@ -652,6 +660,8 @@ show=async next=>{
  $('#page-meta').textContent='';
  activity('view.assistant');
  syncAssistant();renderAssistant();
+ const state=assistantSession;
+ if(state?.initialized&&!state.busy&&(state.enabled!==true||state.historyError))refreshAssistantHistory(state);
 };
 
 const loadBeforeAssistant=load;
