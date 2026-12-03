@@ -6,6 +6,10 @@ on:
         description: 'Publish to host, employe and GitHub Releases after verification'
         type: boolean
         default: false
+      reuse_run:
+        description: 'Successful native build run to reuse for a server-configuration-only patch'
+        type: string
+        default: ''
   push:
     branches: ['next/2.0-rust', 'patch/**']
     paths-ignore: ['.updates/**', '**/*.md']
@@ -25,6 +29,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE_RUN: ${{ inputs.reuse_run }}
         run: |
           python - <<'PY'
           import json,os,subprocess
@@ -36,7 +43,26 @@ jobs:
               for line in refs.splitlines():
                   sha,ref=line.split();out.write(ref.rsplit('/',1)[1]+'_tip='+sha+'\n')
           PY
+          if [ -n "$REUSE_RUN" ]; then
+            [[ "$REUSE_RUN" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_RUN" > "$RUNNER_TEMP/reused-run.json"
+            previous=$(jq -er --arg repo "$GITHUB_REPOSITORY" 'select(.conclusion == "success" and .path == ".github/workflows/native-candidate.yml" and .head_repository.full_name == $repo) | .head_sha' "$RUNNER_TEMP/reused-run.json")
+            git fetch --no-tags --depth=1 origin "$previous"
+            python - "$previous" <<'PY'
+          import subprocess,sys
+          allowed={
+              ".github/workflows/native-candidate.yml", "deployment/office-tunnel.enc.json",
+              "network/tests/test_office_cache_installer.py", "next/PATCH.md",
+              "ubuntu/updater.py", "ubuntu/tunnel/connect-release.sh", "ubuntu/tunnel/envelope.py",
+              "ubuntu/tunnel/release.py", "ubuntu/tunnel/seal-office.py", "ubuntu/tunnel/setup-assistant.py",
+          }
+          changes=set(subprocess.check_output(["git","diff","--name-only",sys.argv[1],"HEAD"],text=True).splitlines())
+          if changes-allowed:
+              raise SystemExit("Native binaries may have changed: "+", ".join(sorted(changes-allowed)))
+          PY
+          fi
   binaries:
+    if: ${{ !inputs.reuse_run }}
     strategy:
       fail-fast: false
       matrix:
@@ -97,6 +123,7 @@ jobs:
           retention-days: 14
   mac_universal:
     needs: binaries
+    if: ${{ !inputs.reuse_run }}
     runs-on: macos-15
     steps:
       - uses: actions/download-artifact@v4
@@ -116,7 +143,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: native-EmployeeMac, path: output, if-no-files-found: error, retention-days: 14}
   ubuntu_transition:
-    needs: binaries
+    needs: [policy, binaries]
+    if: ${{ always() && !cancelled() && needs.policy.result == 'success' && (inputs.reuse_run || needs.binaries.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -134,7 +162,21 @@ jobs:
           mkdir "$RUNNER_TEMP/legacy"
           git archive v1.6.7 -- network ubuntu pack ':(top,glob)*.py' ':(top,glob)*.json' | tar -x -C "$RUNNER_TEMP/legacy"
       - uses: actions/download-artifact@v4
+        if: ${{ !inputs.reuse_run }}
         with: {name: native-HostUbuntu, path: candidate}
+      - uses: actions/download-artifact@v4
+        if: ${{ inputs.reuse_run != '' }}
+        with:
+          name: native-HostUbuntu
+          path: candidate
+          run-id: ${{ inputs.reuse_run }}
+          github-token: ${{ github.token }}
+      - name: Check the updated signed connector
+        run: |
+          bash -n ubuntu/tunnel/connect-release.sh
+          "$RUNNER_TEMP/acceptance/bin/python" -m py_compile ubuntu/tunnel/setup-assistant.py ubuntu/tunnel/envelope.py
+          "$RUNNER_TEMP/acceptance/bin/python" -m pip install pytest
+          "$RUNNER_TEMP/acceptance/bin/python" -m pytest -q network/tests/test_office_cache_installer.py
       - name: Exercise the actual old updater and a same-number patch
         run: |
           sudo env GITHUB_ACTIONS=true GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE" \
@@ -143,16 +185,25 @@ jobs:
         run: sudo journalctl -u nexsearch -n 100 --no-pager
   packages:
     needs: [policy, binaries, mac_universal, ubuntu_transition]
-    if: github.event_name == 'workflow_dispatch' && needs.policy.outputs.enabled == 'true'
+    if: ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' && needs.policy.outputs.enabled == 'true' && needs.ubuntu_transition.result == 'success' && (inputs.reuse_run || (needs.binaries.result == 'success' && needs.mac_universal.result == 'success')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - uses: actions/download-artifact@v4
+        if: ${{ !inputs.reuse_run }}
         with: {pattern: native-*, path: input}
+      - uses: actions/download-artifact@v4
+        if: ${{ inputs.reuse_run != '' }}
+        with:
+          pattern: native-*
+          path: input
+          run-id: ${{ inputs.reuse_run }}
+          github-token: ${{ github.token }}
       - run: pip install 'cryptography>=43,<47' pytest
       - run: python -m pytest next/tools/test_native_packaging.py network/tests/test_native_mac_schedule.py -q
       - name: Sign and verify patch packages

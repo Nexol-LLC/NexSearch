@@ -88,12 +88,12 @@ def connect_office(state):
  office={'source_commit':commit,'checked_at':datetime.now(timezone.utc).isoformat()}
  try:
   run('systemctl','is-active','--quiet','nexsearch.service')
-  run(str(BASE/'venv/bin/python'),str(installer),'--replace-tunnel',timeout=140)
+  run(str(BASE/'venv/bin/python'),str(installer),'--replace-tunnel',timeout=360)
  except (OSError,subprocess.CalledProcessError,subprocess.TimeoutExpired) as error:
-  office.update(status='pending',message='Удалённый доступ ожидает подключения. Повтор через 5 минут.',error=type(error).__name__)
+  office.update(status='pending',message='Подключение офисных сервисов не завершено. Повтор через 5 минут.',error=type(error).__name__)
   print(office['message'],flush=True)
  else:
-  office.update(status='connected',message='Удалённый доступ проверен.')
+  office.update(status='connected',message='Подключение офисных сервисов проверено.')
   print(office['message'],flush=True)
  state['office_tunnel']=office
 

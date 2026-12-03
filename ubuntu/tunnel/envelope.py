@@ -13,6 +13,7 @@ MAX_ARCHIVE = 2 * 1024 * 1024
 FILES = {'frpc.toml', 'ca.crt', 'tunnel.crt', 'tunnel.key', 'control.token',
          'install.py', 'frp-release.json', 'check.py', 'connect-office.sh',
          'verify-office.py', 'internet-access.json', 'README.txt'}
+ASSISTANT_FILE = 'assistant-relay.json'
 
 def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':')).encode('utf-8')
@@ -92,7 +93,9 @@ def extract(archive, target):
     with tarfile.open(fileobj=io.BytesIO(archive), mode='r:gz') as tar:
         members = tar.getmembers()
         expected = {'nexsearch-office-tunnel/' + name for name in FILES}
-        if len(members) != len(expected) or {m.name for m in members} != expected:
+        names = {m.name for m in members}
+        assistant = 'nexsearch-office-tunnel/' + ASSISTANT_FILE
+        if len(members) != len(names) or names - {assistant} != expected:
             raise ValueError('Unexpected office bundle members')
         if any(not m.isfile() or m.size > 1024 * 1024 or m.size < 0 for m in members):
             raise ValueError('Unsafe office bundle member')
