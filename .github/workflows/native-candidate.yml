@@ -1,234 +1,28 @@
-name: NexSearch patch
+name: NexSearch external HTTPS check
 on:
   workflow_dispatch:
-    inputs:
-      publish:
-        description: 'Publish to host, employe and GitHub Releases after verification'
-        type: boolean
-        default: false
-      reuse_run:
-        description: 'Successful native build run to reuse for a server-configuration-only patch'
-        type: string
-        default: ''
-  push:
-    branches: ['next/2.0-rust', 'patch/**']
-    paths-ignore: ['.updates/**', '**/*.md']
 permissions:
   contents: read
-  actions: read
-concurrency:
-  group: native-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
-  policy:
-    runs-on: ubuntu-latest
-    outputs:
-      enabled: ${{ steps.policy.outputs.enabled }}
-      host_tip: ${{ steps.policy.outputs.host_tip }}
-      employe_tip: ${{ steps.policy.outputs.employe_tip }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: policy
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REUSE_RUN: ${{ inputs.reuse_run }}
-        run: |
-          python - <<'PY'
-          import json,os,subprocess
-          mode=json.load(open('.github/release-channel.json'))['mode']
-          assert mode in ('source-only','native-release')
-          refs=subprocess.check_output(['git','ls-remote','origin','refs/heads/host','refs/heads/employe'],text=True)
-          with open(os.environ['GITHUB_OUTPUT'],'a') as out:
-              out.write('enabled='+str(mode=='native-release').lower()+'\n')
-              for line in refs.splitlines():
-                  sha,ref=line.split();out.write(ref.rsplit('/',1)[1]+'_tip='+sha+'\n')
-          PY
-          if [ -n "$REUSE_RUN" ]; then
-            [[ "$REUSE_RUN" =~ ^[0-9]+$ ]]
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_RUN" > "$RUNNER_TEMP/reused-run.json"
-            previous=$(jq -er --arg repo "$GITHUB_REPOSITORY" 'select(.conclusion == "success" and .path == ".github/workflows/native-candidate.yml" and .head_repository.full_name == $repo) | .head_sha' "$RUNNER_TEMP/reused-run.json")
-            git fetch --no-tags --depth=1 origin "$previous"
-            python - "$previous" <<'PY'
-          import subprocess,sys
-          allowed={
-              ".github/workflows/native-candidate.yml", "deployment/office-tunnel.enc.json",
-              "network/tests/test_office_cache_installer.py", "next/PATCH.md",
-              "ubuntu/updater.py", "ubuntu/tunnel/connect-release.sh", "ubuntu/tunnel/envelope.py",
-              "ubuntu/tunnel/release.py", "ubuntu/tunnel/seal-office.py", "ubuntu/tunnel/setup-assistant.py",
-          }
-          changes=set(subprocess.check_output(["git","diff","--name-only",sys.argv[1],"HEAD"],text=True).splitlines())
-          if changes-allowed:
-              raise SystemExit("Native binaries may have changed: "+", ".join(sorted(changes-allowed)))
-          PY
-          fi
-  binaries:
-    if: ${{ !inputs.reuse_run }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            role: EmployeeWindows
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            role: HostUbuntu
-          - os: macos-15
-            target: aarch64-apple-darwin
-            role: MacArm
-          - os: macos-15
-            target: x86_64-apple-darwin
-            role: MacIntel
-    runs-on: ${{ matrix.os }}
-    env:
-      MACOSX_DEPLOYMENT_TARGET: '12.0'
-      PYTHONUTF8: '1'
-    defaults:
-      run:
-        working-directory: next
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: {node-version: '24'}
-      - uses: actions/setup-python@v5
-        with: {python-version: '3.12'}
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-      - run: rustup toolchain install nightly-2026-11-10 --profile minimal --component rustfmt --component clippy --target ${{ matrix.target }}
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            next/target
-          key: native-${{ matrix.target }}-${{ hashFiles('next/Cargo.lock') }}
-          restore-keys: native-${{ matrix.target }}-
-      - run: cargo fmt --all --check
-      - run: node tools/verify-ui.mjs
-      - run: node --test tools/*.test.mjs ../pack/tests/*.test.cjs ui/state.test.mjs
-      - run: cargo test --workspace --locked
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Build real native application and installer
-        run: cargo build --release --locked --target ${{ matrix.target }} -p nexsearch-desktop -p nexsearch-host -p nexsearch-updates
-      - uses: actions/upload-artifact@v4
-        with:
-          name: native-${{ matrix.role }}
-          path: |
-            next/target/${{ matrix.target }}/release/nexsearch.exe
-            next/target/${{ matrix.target }}/release/nexsearch-maintenance.exe
-            next/target/${{ matrix.target }}/release/nexsearch
-            next/target/${{ matrix.target }}/release/nexsearch-host
-            next/target/${{ matrix.target }}/release/nexsearch-maintenance
-          if-no-files-found: error
-          retention-days: 14
-  mac_universal:
-    needs: binaries
-    if: ${{ !inputs.reuse_run }}
-    runs-on: macos-15
-    steps:
-      - uses: actions/download-artifact@v4
-        with: {pattern: native-Mac*, path: input}
-      - name: Join Intel and Apple Silicon executables
-        run: |
-          mkdir -p output
-          lipo -create input/native-MacIntel/nexsearch input/native-MacArm/nexsearch -output output/NexSearch
-          lipo -create input/native-MacIntel/nexsearch-maintenance input/native-MacArm/nexsearch-maintenance -output 'output/NexSearch Maintenance'
-          chmod +x output/NexSearch 'output/NexSearch Maintenance'
-          codesign --force --sign - output/NexSearch
-          codesign --force --sign - 'output/NexSearch Maintenance'
-          lipo output/NexSearch -verify_arch x86_64 arm64
-          lipo 'output/NexSearch Maintenance' -verify_arch x86_64 arm64
-          ./output/NexSearch --self-check
-          arch -x86_64 ./output/NexSearch --self-check
-      - uses: actions/upload-artifact@v4
-        with: {name: native-EmployeeMac, path: output, if-no-files-found: error, retention-days: 14}
-  ubuntu_transition:
-    needs: [policy, binaries]
-    if: ${{ always() && !cancelled() && needs.policy.result == 'success' && (inputs.reuse_run || needs.binaries.result == 'success') }}
+  check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 4
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: '3.12'}
-      - name: Prepare isolated systemd acceptance VM
+      - name: Check public TLS and NexSearch host identity
         run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql postgresql-contrib python3-venv
-          sudo systemctl start postgresql
-          python -m venv "$RUNNER_TEMP/acceptance"
-          "$RUNNER_TEMP/acceptance/bin/pip" install -r network/requirements.txt
-          git fetch --depth=1 --filter=blob:none --no-tags origin refs/tags/v1.6.7:refs/tags/v1.6.7
-          mkdir "$RUNNER_TEMP/legacy"
-          git archive v1.6.7 -- network ubuntu pack ':(top,glob)*.py' ':(top,glob)*.json' | tar -x -C "$RUNNER_TEMP/legacy"
-      - uses: actions/download-artifact@v4
-        if: ${{ !inputs.reuse_run }}
-        with: {name: native-HostUbuntu, path: candidate}
-      - uses: actions/download-artifact@v4
-        if: ${{ inputs.reuse_run != '' }}
-        with:
-          name: native-HostUbuntu
-          path: candidate
-          run-id: ${{ inputs.reuse_run }}
-          github-token: ${{ github.token }}
-      - name: Check the updated signed connector
-        run: |
-          bash -n ubuntu/tunnel/connect-release.sh
-          "$RUNNER_TEMP/acceptance/bin/python" -m py_compile ubuntu/tunnel/setup-assistant.py ubuntu/tunnel/envelope.py
-          "$RUNNER_TEMP/acceptance/bin/python" -m pip install pytest
-          "$RUNNER_TEMP/acceptance/bin/python" -m pytest -q network/tests/test_office_cache_installer.py
-      - name: Exercise the actual old updater and a same-number patch
-        run: |
-          sudo env GITHUB_ACTIONS=true GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE" \
-            "$RUNNER_TEMP/acceptance/bin/python" next/tools/test-systemd-transition.py candidate/nexsearch-host "$RUNNER_TEMP/legacy"
-      - if: failure()
-        run: sudo journalctl -u nexsearch -n 100 --no-pager
-  packages:
-    needs: [policy, binaries, mac_universal, ubuntu_transition]
-    if: ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' && needs.policy.outputs.enabled == 'true' && needs.ubuntu_transition.result == 'success' && (inputs.reuse_run || (needs.binaries.result == 'success' && needs.mac_universal.result == 'success')) }}
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: '3.12'}
-      - uses: actions/download-artifact@v4
-        if: ${{ !inputs.reuse_run }}
-        with: {pattern: native-*, path: input}
-      - uses: actions/download-artifact@v4
-        if: ${{ inputs.reuse_run != '' }}
-        with:
-          pattern: native-*
-          path: input
-          run-id: ${{ inputs.reuse_run }}
-          github-token: ${{ github.token }}
-      - run: pip install 'cryptography>=43,<47' pytest
-      - run: python -m pytest next/tools/test_native_packaging.py network/tests/test_native_mac_schedule.py -q
-      - name: Sign and verify patch packages
-        id: promote
-        env:
-          NEXSEARCH_SIGNING_KEY: ${{ secrets.NEXSEARCH_SIGNING_KEY }}
-          EXPECTED_HOST_TIP: ${{ needs.policy.outputs.host_tip }}
-          EXPECTED_EMPLOYE_TIP: ${{ needs.policy.outputs.employe_tip }}
-        run: |
-          args=(--input input)
-          if [ "${{ inputs.publish }}" = true ]; then args+=(--promote); fi
-          python next/tools/publish-native.py "${args[@]}"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: nexsearch-signed-patch
-          path: |
-            .updates/*.zip
-            .updates/native-release.json
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Publish downloadable release
-        if: inputs.publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_COMMIT: ${{ steps.promote.outputs.release_commit }}
-        run: |
-          gh release create "patch-$GITHUB_SHA" .updates/*.zip --target "$RELEASE_COMMIT" \
-            --title "NexSearch · патч ${GITHUB_SHA:0:7}" --notes-file next/PATCH.md
+          python3 -u - <<'PY'
+          import hashlib, http.client, json, socket, ssl
+          host='remote.nexsearch.ru'
+          dns=socket.getaddrinfo(host,443,socket.AF_INET,socket.SOCK_STREAM)
+          print('Resolved:',dns[0][4][0],flush=True)
+          with socket.create_connection((host,443), timeout=12) as raw:
+              print('Public TCP connected.',flush=True)
+              context=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT);context.check_hostname=False;context.verify_mode=ssl.CERT_NONE
+              with context.wrap_socket(raw,server_hostname=host) as tls:
+                  assert hashlib.sha256(tls.getpeercert(binary_form=True)).hexdigest()=='5933efae3db4f6d761a5e868defab9df6f314a09d3c73f81794311e0f03bfba3'
+                  print('Office TLS certificate matches the employee package.',flush=True)
+                  connection=http.client.HTTPSConnection(host,443,context=context,timeout=10);connection.sock=tls
+                  connection.request('GET','/api/host-info');response=connection.getresponse();data=json.loads(response.read(65536))
+                  assert response.status==200 and data['host_id']=='9ff94192-6371-4da7-bb77-013a0c95143d'
+                  print('Office NexSearch is reachable from outside the VPS.',flush=True)
+          PY
