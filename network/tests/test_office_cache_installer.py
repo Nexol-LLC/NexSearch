@@ -70,7 +70,7 @@ def test_office_ai_bootstrap_checks_model_before_switching_and_restores_on_failu
     source=Path(__file__).resolve().parents[2]/'ubuntu/tunnel/setup-assistant.py'
     spec=importlib.util.spec_from_file_location('setup_assistant_fixture',source)
     assistant=importlib.util.module_from_spec(spec);spec.loader.exec_module(assistant)
-    paths={'CONFIG':tmp_path/'etc','PROXY':tmp_path/'bin/proxy','UNIT':tmp_path/'relay.service',
+    paths={'CONFIG':tmp_path/'etc','PROXY':tmp_path/'etc/ssh-proxy.py','UNIT':tmp_path/'relay.service',
            'DROPIN':tmp_path/'nexsearch.service.d/55-assistant-relay.conf'}
     for name,value in paths.items():monkeypatch.setattr(assistant,name,value)
     monkeypatch.setitem(sys.modules,'pwd',types.SimpleNamespace(
@@ -120,3 +120,25 @@ def test_office_ai_bootstrap_checks_model_before_switching_and_restores_on_failu
         assert events.count(restart)==1
         assert b'-L 127.0.0.1:18081:127.0.0.1:18080' in paths['UNIT'].read_bytes()
     assert events.index(('model-authorized',))<events.index(restart)
+
+def test_office_https_relay_checks_the_local_and_public_identity(tmp_path, monkeypatch):
+    source = Path(__file__).resolve().parents[2] / 'ubuntu/tunnel/setup-assistant.py'
+    spec = importlib.util.spec_from_file_location('setup_https_fixture', source)
+    assistant = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(assistant)
+    calls = []
+    unit = tmp_path / 'https.service'
+    profile = tmp_path / 'profile.json'
+    profile.write_text(json.dumps({'url': 'https://remote.nexsearch.ru'}))
+    monkeypatch.setattr(assistant, 'HTTPS_UNIT', unit)
+    monkeypatch.setattr(assistant, 'systemctl', lambda *args: calls.append(args))
+    monkeypatch.setattr(assistant, 'write', lambda path,data: path.write_bytes(data))
+    monkeypatch.setattr(assistant, 'wait_for', lambda check,seconds,error: check())
+    monkeypatch.setitem(sys.modules, 'check', types.SimpleNamespace(
+        check=lambda value: calls.append(('check', value['url'])) or True))
+    assistant.activate_https(profile)
+    assert calls == [('check', 'https://127.0.0.1:8743'), ('daemon-reload',),
+        ('restart', assistant.HTTPS_RELAY), ('enable', '--now', assistant.HTTPS_RELAY),
+        ('check', 'https://remote.nexsearch.ru')]
+    assert b'-R 127.0.0.1:18743:127.0.0.1:8743 nexsearch-https-client@' in unit.read_bytes()
+    assert b'StrictHostKeyChecking=yes' in unit.read_bytes()
