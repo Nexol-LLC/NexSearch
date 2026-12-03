@@ -4,19 +4,20 @@ import argparse
 import io
 import json
 import tarfile
-from envelope import FILES, canonical, seal
+from envelope import ASSISTANT_FILE, FILES, canonical, seal
 from urllib.parse import urlsplit
 
 
-def build(bundle, certificate, output):
+def build(bundle, certificate, output, assistant=None):
     profile_bytes = (bundle / 'employees/internet-access.json').read_bytes()
     profile = json.loads(profile_bytes)
     if urlsplit(profile['url']).scheme != 'https':
         raise ValueError('Expected an HTTPS gateway profile')
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode='w:gz') as package:
-        for name in sorted(FILES):
-            data = (bundle / 'office' / name).read_bytes()
+        names = FILES | ({ASSISTANT_FILE} if assistant is not None else set())
+        for name in sorted(names):
+            data = canonical(assistant) if name == ASSISTANT_FILE else (bundle / 'office' / name).read_bytes()
             if name.endswith('.sh'):
                 data = data.replace(b'\r\n', b'\n')
             if name == 'internet-access.json' and json.loads(data) != profile:
