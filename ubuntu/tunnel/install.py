@@ -103,6 +103,9 @@ def main():
     marker=config_dir/'role.json'
     if marker.exists() and json.loads(marker.read_text())['role']!=a.role:raise SystemExit('Office and gateway roles must be deployed on separate machines')
     os.chown(config_dir,0,account.pw_gid);config_dir.chmod(0o750)
+    # The signed launcher uses umask 077. The service group still needs to
+    # traverse its working directory and execute the installed FRP binary.
+    os.chown(install_dir,0,account.pw_gid);install_dir.chmod(0o750)
     saved=install_dir/'rollback'/datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f');saved.mkdir(parents=True,mode=0o700)
     unit_path=Path('/etc/systemd/system')/(service+'.service');targets=[*(config_dir/name for name in required),install_dir/binary,install_dir/'LICENSE.frp',unit_path,marker]
     previous={}
