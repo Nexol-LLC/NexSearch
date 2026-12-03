@@ -33,7 +33,7 @@ def verify(archive,key,commit,version):
     return m
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--input',required=True,type=Path);p.add_argument('--output',default='.updates',type=Path);p.add_argument('--promote',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--input',required=True,type=Path);p.add_argument('--output',default='.updates',type=Path);p.add_argument('--promote',action='store_true');p.add_argument('--windows-only',action='store_true');a=p.parse_args()
     commit=git('rev-parse','HEAD');version=json.loads((ROOT/'version.json').read_text())['version']
     parts=version.split('.')
     assert len(parts)==3 and all(p.isdigit() for p in parts) and tuple(map(int,parts))>=(2,0,0)
@@ -49,14 +49,21 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         windows=Path(folder)
         for src,dest in [('nexsearch.exe','NexSearch.exe'),('nexsearch-maintenance.exe','NexSearch Maintenance.exe')]:shutil.copy2(a.input/'native-EmployeeWindows'/src,windows/dest)
-        for role,binaries,name in [('HostUbuntu',a.input/'native-HostUbuntu','host-linux'),('EmployeeWindows',windows,'employee-windows'),('EmployeeMac',a.input/'native-EmployeeMac','employee-mac')]:
+        targets=[('HostUbuntu',a.input/'native-HostUbuntu','host-linux'),('EmployeeWindows',windows,'employee-windows')]
+        if not a.windows_only:targets.append(('EmployeeMac',a.input/'native-EmployeeMac','employee-mac'))
+        for role,binaries,name in targets:
             package.build(role,binaries,a.output/(name+'.zip'),key,commit,version=version,
                           office_package=connector if role=='HostUbuntu' else None)
             if role.startswith('Employee'):package.build(role,binaries,a.output/(name+'-local.zip'),key,commit,ROOT/'deployment/local-client-trust.json',version=version)
-    manifests={path.name:verify(path,public,commit,version) for path in sorted(a.output.glob('*.zip'))}
-    assert len(manifests)==6
+    expected={'host-linux.zip','host-office-connect.zip','employee-windows.zip','employee-windows-local.zip'}
+    mac_packages={'employee-mac.zip','employee-mac-local.zip'}
+    if not a.windows_only:expected.update(mac_packages)
+    manifests={name:verify(a.output/name,public,commit,version) for name in sorted(expected)}
+    previous={path.name for path in a.output.glob('*.zip')}-expected
+    assert previous<=(mac_packages if a.windows_only else set())
+    for name in previous:(a.output/name).unlink()
     (a.output/'native-release.json').write_text(json.dumps({'version':version,'source_commit':commit,'packages':{name:{k:m[k] for k in ('role','runtime') if k in m} for name,m in manifests.items()}},indent=2))
-    print('All six packages verified with the installed-client reader; ready for atomic promotion.')
+    print(f'All {len(manifests)} packages verified with the installed-client reader; ready for atomic promotion.')
     if not a.promote:return
     assert os.environ.get('GITHUB_ACTIONS')=='true','Promotion is only available in the protected CI release context'
     git('fetch','--depth=1','--no-tags','origin','+refs/heads/host:refs/remotes/origin/host','+refs/heads/employe:refs/remotes/origin/employe')

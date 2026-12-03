@@ -146,8 +146,8 @@
     {
       "source": "network/web/app.js",
       "destination": "assets/app.js",
-      "source_sha256": "5bc00a28a9d46c64435d1bf7b6e22531473a6c5479ebd07b334e681b915c229a",
-      "sha256": "5bc00a28a9d46c64435d1bf7b6e22531473a6c5479ebd07b334e681b915c229a",
+      "source_sha256": "bccfc42f5a7666a40a714eb5deba776f178b77e3ccc632d399322e5f1423c003",
+      "sha256": "bccfc42f5a7666a40a714eb5deba776f178b77e3ccc632d399322e5f1423c003",
       "adaptation": null
     },
     {
