@@ -44,6 +44,26 @@ def test_unsigned_cache_never_executes_as_root(tmp_path,monkeypatch):
     monkeypatch.setattr(installer.subprocess,'run',lambda *a,**kw:pytest.fail('Unverified connector executed'))
     with pytest.raises(UpdateError):installer.install_from_cache(program,tmp_path/'repo.git',public,work)
 
+def test_full_update_waits_for_an_office_retry(monkeypatch, tmp_path):
+    calls = []
+
+    def flock(lock, mode):
+        calls.append(mode)
+        if mode == 6:
+            raise BlockingIOError
+
+    monkeypatch.setitem(sys.modules, 'fcntl', types.SimpleNamespace(flock=flock, LOCK_EX=2, LOCK_NB=4))
+    source = Path(__file__).resolve().parents[2] / 'ubuntu/updater.py'
+    spec = importlib.util.spec_from_file_location('updater_lock_fixture', source)
+    updater = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(updater)
+    with (tmp_path / 'update.lock').open('w') as lock:
+        assert not updater.acquire_update_lock(lock, retry=True)
+        assert calls == [6]
+        calls.clear()
+        assert updater.acquire_update_lock(lock, retry=False)
+        assert calls == [6, 2]
+
 def test_embedded_connector_uses_the_installed_profile_and_skips_git(tmp_path,monkeypatch):
     program,public,work,data=packet(tmp_path);calls=[]
     metadata=program/'package-info.json'

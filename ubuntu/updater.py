@@ -179,17 +179,25 @@ def host_install(archive,digest,state):
    pending=BASE/'current.new';pending.unlink(missing_ok=True);pending.symlink_to(old);pending.replace(current);run('systemctl','restart','nexsearch');audit('update.host_rollback',meta);raise
  finally:(PACKAGES/'maintenance.json').unlink(missing_ok=True)
 
+def acquire_update_lock(lock,retry):
+ try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ except BlockingIOError:
+  if retry:return False
+  print('Ждём завершения предыдущей проверки обновлений.',flush=True)
+  fcntl.flock(lock,fcntl.LOCK_EX)
+ return True
+
 def main():
  CACHE.mkdir(parents=True,exist_ok=True);lock=(CACHE/'update.lock').open('w')
- try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
- except BlockingIOError:return
+ retry='--retry' in sys.argv
+ if not acquire_update_lock(lock,retry):return
  PACKAGES.mkdir(parents=True,exist_ok=True);(PACKAGES/'packages').mkdir(exist_ok=True)
  path=PACKAGES/'status.json'
  try:state=json.loads(path.read_text())
  except (OSError,ValueError):state={'packages':{}}
  configure_retry_units()
  if '--configure-schedule' in sys.argv:return
- if '--retry' in sys.argv and not host_retry_needed(state):
+ if retry and not host_retry_needed(state):
   if pending_office_commit(state) is not None:
    connect_office(state)
    atomic(path,state)
