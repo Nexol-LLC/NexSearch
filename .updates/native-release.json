@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "source_commit": "c2cbdf7ae5ea694b4802502eb3971c751b482212",
+  "source_commit": "7a5e7e6c5a14b3e2d232a725be3f1a383b600de3",
   "packages": {
     "employee-windows-local.zip": {
       "role": "EmployeeWindows",

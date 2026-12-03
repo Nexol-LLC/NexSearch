@@ -1,7 +1,7 @@
 /* The relay is provisioned by the administrator; employees never enter secrets. */
 const internetOption166='<option value="internet">Через интернет</option>';
-for(const select of $$('[data-transport16]'))select.querySelector('[value="vpn"]').insertAdjacentHTML('beforebegin',internetOption166);
-const controlBefore166=transportControl16;transportControl16=()=>{const label=controlBefore166();label.querySelector('[value="vpn"]').insertAdjacentHTML('beforebegin',internetOption166);return label};
+for(const select of $$('[data-transport16]'))select.querySelector('[value="lan"]').insertAdjacentHTML('afterend',internetOption166);
+const controlBefore166=transportControl16;transportControl16=()=>{const label=controlBefore166();label.querySelector('[value="lan"]').insertAdjacentHTML('afterend',internetOption166);return label};
 function internetMessage166(s){if(s.internet_error)return s.internet_error;if(!s.internet_configured)return 'Для подключения из дома администратор должен установить файл подключения к шлюзу.';return s.internet_online?'Офисный сервер доступен через интернет.':'Проверяем соединение с офисом. Если сервер или шлюз выключен, подключение восстановится автоматически.'}
 const paintBefore166=paintTransport16;paintTransport16=s=>{
  paintBefore166(s);
