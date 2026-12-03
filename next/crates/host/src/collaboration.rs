@@ -1,6 +1,6 @@
 //! Atomic client ownership changes and append-only CRM history.
 use crate::{
-    RequestContext, crm,
+    RequestContext, auth, crm,
     db::{self, Tx},
     error::{ApiError, Result},
     json_response,
@@ -93,7 +93,10 @@ pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
                     .fetch_all(&mut *tx)
                     .await?;
             tx.commit().await?;
-            json!({"employees":people,"devices":devices})
+            json!({"employees":people,"devices":devices,"can_reset_password":u.role=="director"})
+        }
+        ("PATCH", ["api", "admin", "employees", id, "password"]) => {
+            auth::reset_employee_password(c, crm::path_id(id)?).await?
         }
         ("GET", ["api", "admin", "employees", id, "clients"]) => {
             if !u.leader() {
