@@ -332,8 +332,11 @@ impl Bridge {
             state.profile = saved.profile;
             state.device_id = saved.device_id;
             state.remembered_endpoint = saved.endpoint;
+            // Old "lan" settings predate the sign-in selector. Only a fresh
+            // explicit local-only selection should suppress internet fallback.
             state.preference = match saved.connection_preference.as_str() {
-                "lan" | "internet" => saved.connection_preference,
+                "lan_only" => "lan".into(),
+                "internet" => "internet".into(),
                 _ => "auto".into(),
             };
         }
@@ -344,7 +347,11 @@ impl Bridge {
         let s = self.session.read().await;
         if let Some(store) = self.store.read().await.as_ref() {
             store.save(&SavedSession {
-                connection_preference: s.preference.clone(),
+                connection_preference: if s.preference == "lan" {
+                    "lan_only".into()
+                } else {
+                    s.preference.clone()
+                },
                 host_id: self.trust.host_id.clone(),
                 fingerprint: self.trust.fingerprint.clone(),
                 device_id: if s.device_id.is_empty() {
@@ -457,7 +464,7 @@ impl Bridge {
             if session.preference.is_empty() {
                 session.preference = saved["connection_preference"]
                     .as_str()
-                    .filter(|m| matches!(*m, "auto" | "lan" | "internet"))
+                    .filter(|m| matches!(*m, "auto" | "internet"))
                     .unwrap_or("auto")
                     .into();
             }
@@ -473,12 +480,25 @@ impl Bridge {
             (state.remembered_endpoint.clone(), state.preference.clone())
         };
         let remote = self.internet.read().await.clone();
-        if mode != "internet"
-            && let Some(endpoint) = endpoint
-            && (remote.as_deref() != Some(endpoint.trim_end_matches('/')))
-            && self.connect(&endpoint).await.is_ok()
-        {
-            return Ok(());
+        if mode != "internet" {
+            let local_timeout = Duration::from_secs(2);
+            if let Some(endpoint) = endpoint
+                && remote.as_deref() != Some(endpoint.trim_end_matches('/'))
+                && self
+                    .connect_with_timeout(&endpoint, local_timeout)
+                    .await
+                    .is_ok()
+            {
+                return Ok(());
+            }
+            if self
+                .connect_with_timeout("https://127.0.0.1:8743", local_timeout)
+                .await
+                .is_ok()
+                || self.discover_lan().await
+            {
+                return Ok(());
+            }
         }
         if mode != "lan"
             && let Some(remote) = remote
@@ -504,6 +524,14 @@ impl Bridge {
         }
     }
     pub async fn connect(&self, endpoint: &str) -> Result<(), &'static str> {
+        self.connect_with_timeout(endpoint, Duration::from_secs(5))
+            .await
+    }
+    async fn connect_with_timeout(
+        &self,
+        endpoint: &str,
+        timeout: Duration,
+    ) -> Result<(), &'static str> {
         if !valid_endpoint(endpoint) {
             return Err("Требуется защищённый адрес хоста");
         }
@@ -511,7 +539,7 @@ impl Bridge {
         let response = self
             .client
             .get(format!("{endpoint}/api/host-info"))
-            .timeout(Duration::from_secs(5))
+            .timeout(timeout)
             .send()
             .await
             .map_err(|_| "Хост недоступен или не прошёл проверку сертификата")?;
@@ -526,7 +554,13 @@ impl Bridge {
             return Err("Это другой хост");
         }
         {
+            let internet = self.internet.read().await.as_deref() == Some(endpoint);
             let mut state = self.session.write().await;
+            if (state.preference == "internet" && !internet)
+                || (state.preference == "lan" && internet)
+            {
+                return Err("Способ подключения изменился");
+            }
             state.endpoint = Some(endpoint.into());
             state.remembered_endpoint = Some(endpoint.into());
         }
@@ -707,6 +741,50 @@ impl Bridge {
             body: STANDARD.encode(bytes),
         }
     }
+    async fn discover_lan(&self) -> bool {
+        let Ok(sock) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else {
+            return false;
+        };
+        if sock.set_broadcast(true).is_err() {
+            return false;
+        }
+        let nonce = Uuid::new_v4().to_string();
+        let packet = json!({"protocol":"nexsearch-discovery-1","nonce":nonce}).to_string();
+        if sock
+            .send_to(packet.as_bytes(), "255.255.255.255:8742")
+            .await
+            .is_err()
+        {
+            return false;
+        }
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        let mut data = [0u8; 2048];
+        while let Ok(Ok((size, peer))) =
+            tokio::time::timeout_at(deadline, sock.recv_from(&mut data)).await
+        {
+            let Ok(info) = serde_json::from_slice::<Value>(&data[..size]) else {
+                continue;
+            };
+            let private =
+                matches!(peer.ip(),std::net::IpAddr::V4(ip) if ip.is_private()||ip.is_loopback());
+            if private
+                && info["nonce"].as_str() == Some(&nonce)
+                && info["host_id"].as_str() == Some(&self.trust.host_id)
+                && info["fingerprint"].as_str() == Some(&self.trust.fingerprint)
+                && info["port"] == 8743
+                && self
+                    .connect_with_timeout(
+                        &format!("https://{}:8743", peer.ip()),
+                        Duration::from_secs(2),
+                    )
+                    .await
+                    .is_ok()
+            {
+                return true;
+            }
+        }
+        false
+    }
     pub async fn discover(self: Arc<Self>) {
         loop {
             let active = self.session.read().await.endpoint.clone();
@@ -724,38 +802,7 @@ impl Bridge {
             if self.reconnect_saved().await.is_ok() {
                 continue;
             }
-            if self.session.read().await.preference == "internet" {
-                tokio::time::sleep(Duration::from_secs(5)).await;
-                continue;
-            }
-            let _ = self.connect("https://127.0.0.1:8743").await;
-            if let Ok(sock) = tokio::net::UdpSocket::bind("0.0.0.0:0").await {
-                let _ = sock.set_broadcast(true);
-                let nonce = Uuid::new_v4().to_string();
-                let packet = json!({"protocol":"nexsearch-discovery-1","nonce":nonce}).to_string();
-                let _ = sock
-                    .send_to(packet.as_bytes(), "255.255.255.255:8742")
-                    .await;
-                let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
-                let mut data = [0u8; 2048];
-                while let Ok(Ok((size, peer))) =
-                    tokio::time::timeout_at(deadline, sock.recv_from(&mut data)).await
-                {
-                    let Ok(info) = serde_json::from_slice::<Value>(&data[..size]) else {
-                        continue;
-                    };
-                    let private = matches!(peer.ip(),std::net::IpAddr::V4(ip) if ip.is_private()||ip.is_loopback());
-                    if private
-                        && info["nonce"].as_str() == Some(&nonce)
-                        && info["host_id"].as_str() == Some(&self.trust.host_id)
-                        && info["fingerprint"].as_str() == Some(&self.trust.fingerprint)
-                        && info["port"] == 8743
-                    {
-                        let _ = self.connect(&format!("https://{}:8743", peer.ip())).await;
-                    }
-                }
-            }
-            tokio::time::sleep(Duration::from_secs(12)).await;
+            tokio::time::sleep(Duration::from_secs(5)).await;
         }
     }
 }
@@ -821,6 +868,27 @@ mod tests {
                 .status,
             409
         );
+    }
+
+    #[tokio::test]
+    async fn legacy_lan_preference_still_attempts_the_relay_when_local_discovery_fails() {
+        let relay = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let bridge = Arc::new(Bridge::new(trust()).unwrap());
+        *bridge.internet.write().await = Some(format!("https://{}", relay.local_addr().unwrap()));
+        bridge
+            .prepare_legacy_value(json!({
+                "token":"migration-fixture-token","host_url":"https://127.0.0.1:1",
+                "connection_preference":"lan"
+            }))
+            .await;
+        assert_eq!(bridge.transport_state().await["preference"], "auto");
+        let attempt = tokio::spawn(async move { bridge.reconnect_saved().await });
+        let (connection, _) = tokio::time::timeout(Duration::from_secs(8), relay.accept())
+            .await
+            .expect("Local discovery should fall back to the configured relay")
+            .unwrap();
+        drop(connection);
+        assert!(attempt.await.unwrap().is_err());
     }
     #[tokio::test]
     async fn invalid_trust_and_plain_http_never_send_credentials() {
