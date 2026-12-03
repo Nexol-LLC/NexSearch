@@ -45,7 +45,7 @@ jobs:
           diff=$(git diff --name-only 3d5269917df55b95cc28261767417c24e32a2e50 HEAD | sort)
           test "$diff" = "$(printf '%s\n' next/PATCH.md next/tools/publish-native.py | sort)"
           {
-            git ls-remote --exit-code origin refs/heads/host refs/heads/employe | awk -F '[ /]+' '{print $NF "=" $1}'
+            git ls-remote --exit-code origin refs/heads/host refs/heads/employe | awk '{n=split($2,p,"/"); print p[n]"="$1}'
           } >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
