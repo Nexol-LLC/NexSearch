@@ -26,7 +26,7 @@ def service():
     dsn=start_postgres(home,runtime,int(os.environ.get('NEXSEARCH_CONTRACT_PG_PORT','54359')))
     db=Database(dsn)
     with db.transaction(admin=True) as c:
-        for name in ('schema.sql','schema14.sql','schema15.sql','schema16.sql','schema17.sql','schema18.sql','schema19.sql'):
+        for name in ('schema.sql','schema14.sql','schema15.sql','schema16.sql','schema17.sql','schema18.sql','schema19.sql','schema20.sql'):
             c.execute((ROOT/'network'/name).read_text(encoding='utf8'))
     trust,cert,key=identity(home/'identity')
     info=conninfo_to_dict(dsn)

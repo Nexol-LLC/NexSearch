@@ -824,6 +824,177 @@ pub fn compose(
     }
     Ok(message.into_bytes())
 }
+
+fn mail_attachments(body: &Value) -> Result<Vec<(String, Vec<u8>)>> {
+    let Some(items) = body.get("attachments").and_then(Value::as_array) else {
+        return Ok(vec![]);
+    };
+    if items.len() > 5 {
+        return Err(ApiError::invalid("Можно приложить не более 5 файлов"));
+    }
+    let mut out = Vec::new();
+    for item in items {
+        let name = item["name"].as_str().unwrap_or("").trim().to_owned();
+        if name.is_empty()
+            || name.chars().count() > 180
+            || name
+                .chars()
+                .any(|ch| ch.is_control() || matches!(ch, '/' | '\\' | ':'))
+        {
+            return Err(ApiError::invalid("Проверьте имя вложения"));
+        }
+        let encoded = item["base64"]
+            .as_str()
+            .filter(|v| !v.is_empty() && v.len() <= 5_200_000)
+            .ok_or_else(|| ApiError::invalid("Вложение слишком большое или пустое"))?;
+        let bytes = STANDARD
+            .decode(encoded)
+            .map_err(|_| ApiError::invalid("Файл вложения не прочитан"))?;
+        if bytes.is_empty() || bytes.len() > 3_800_000 {
+            return Err(ApiError::invalid("Вложение должно быть не больше 3,5 МБ"));
+        }
+        out.push((name, bytes));
+    }
+    Ok(out)
+}
+
+fn attach_mime(name: &str) -> &'static str {
+    let lower = name.to_lowercase();
+    if lower.ends_with(".pdf") {
+        "application/pdf"
+    } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+        "image/jpeg"
+    } else if lower.ends_with(".png") {
+        "image/png"
+    } else {
+        "application/octet-stream"
+    }
+}
+
+fn push_headers_and_body(
+    message: &mut String,
+    encoded: &str,
+    content_type: &str,
+    disposition: &str,
+) {
+    message.push_str(&format!("Content-Type: {content_type}\r\n"));
+    if !disposition.is_empty() {
+        message.push_str(&format!("{disposition}\r\n"));
+    }
+    message.push_str("Content-Transfer-Encoding: base64\r\n\r\n");
+    for chunk in encoded.as_bytes().chunks(76) {
+        message.push_str(std::str::from_utf8(chunk).expect("Base64 is ASCII"));
+        message.push_str("\r\n");
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compose_with_attachments(
+    from: &str,
+    to: &[String],
+    cc: &[String],
+    subject: &str,
+    text: &str,
+    parent: &str,
+    refs: &[String],
+    attachments: &[(String, Vec<u8>)],
+) -> Result<Vec<u8>> {
+    email(from)?;
+    for recipient in to.iter().chain(cc) {
+        email(recipient)?;
+    }
+    if to.is_empty()
+        || to.len() > 30
+        || cc.len() > 30
+        || subject.trim().is_empty()
+        || subject.chars().count() > 500
+        || subject.chars().any(char::is_control)
+        || text.is_empty()
+        || text.chars().count() > 200_000
+    {
+        return Err(ApiError::invalid(
+            "Проверьте адресатов, тему и текст письма",
+        ));
+    }
+    let encoded_subject = subject
+        .chars()
+        .collect::<Vec<_>>()
+        .chunks(12)
+        .map(|v| {
+            format!(
+                "=?UTF-8?B?{}?=",
+                STANDARD.encode(v.iter().collect::<String>())
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\r\n ");
+    let mut message = format!("From: {from}\r\nTo: {}\r\n", to.join(", "));
+    if !cc.is_empty() {
+        message.push_str(&format!("Cc: {}\r\n", cc.join(", ")))
+    }
+    message.push_str(&format!(
+        "Subject: {encoded_subject}\r\nDate: {}\r\nMessage-ID: <{}@nexsearch.local>\r\n",
+        chrono::Utc::now().to_rfc2822(),
+        Uuid::new_v4()
+    ));
+    let parent = mail_content::message_id(parent);
+    if !parent.is_empty() {
+        let mut ids: Vec<_> = refs
+            .iter()
+            .map(|s| mail_content::message_id(s))
+            .filter(|s| !s.is_empty())
+            .collect();
+        ids.push(parent.clone());
+        let mut unique = HashSet::new();
+        ids.retain(|s| unique.insert(s.clone()));
+        let last = &ids[ids.len().saturating_sub(50)..];
+        message.push_str(&format!(
+            "In-Reply-To: {parent}\r\nReferences: {}\r\n",
+            last.join("\r\n ")
+        ))
+    }
+    let boundary = format!("=_nexsearch_{}", Uuid::new_v4().simple());
+    message.push_str(&format!(
+        "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"{boundary}\"\r\n\r\n"
+    ));
+    let normalized = text
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace('\n', "\r\n");
+    message.push_str(&format!("--{boundary}\r\n"));
+    push_headers_and_body(
+        &mut message,
+        &STANDARD.encode(normalized),
+        "text/plain; charset=UTF-8",
+        "",
+    );
+    for (name, bytes) in attachments {
+        let ascii_name: String = name
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') {
+                    ch
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let encoded_name =
+            percent_encoding::utf8_percent_encode(name, percent_encoding::NON_ALPHANUMERIC);
+        message.push_str(&format!("\r\n--{boundary}\r\n"));
+        push_headers_and_body(
+            &mut message,
+            &STANDARD.encode(bytes),
+            &format!("{}; name=\"{ascii_name}\"", attach_mime(name)),
+            &format!(
+                "Content-Disposition: attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{encoded_name}"
+            ),
+        );
+    }
+    message.push_str(&format!("\r\n--{boundary}--\r\n"));
+    Ok(message.into_bytes())
+}
+
 pub async fn send(c: &RequestContext<'_>) -> Result<Value> {
     let owner = c.actor.id;
     let aid = db::id(&c.body, "account_id")?;
@@ -854,15 +1025,29 @@ pub async fn send(c: &RequestContext<'_>) -> Result<Value> {
     } else {
         (String::new(), vec![])
     };
-    let raw = compose(
-        account.text("email"),
-        &to,
-        &cc,
-        subject,
-        text,
-        &parent,
-        &refs,
-    )?;
+    let attachments = mail_attachments(&c.body)?;
+    let raw = if attachments.is_empty() {
+        compose(
+            account.text("email"),
+            &to,
+            &cc,
+            subject,
+            text,
+            &parent,
+            &refs,
+        )?
+    } else {
+        compose_with_attachments(
+            account.text("email"),
+            &to,
+            &cc,
+            subject,
+            text,
+            &parent,
+            &refs,
+            &attachments,
+        )?
+    };
     if account.text("smtp_host").is_empty() || account.info["smtp_port"] != 465 {
         return Err(ApiError::invalid("Настройте SMTP с TLS на порту 465"));
     }

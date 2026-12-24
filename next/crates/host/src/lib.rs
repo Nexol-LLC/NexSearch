@@ -6,6 +6,7 @@ mod collaboration;
 mod company_time;
 mod crawler;
 mod crm;
+mod crm_board;
 pub mod db;
 mod deals;
 mod discovery;
@@ -95,9 +96,9 @@ impl Host {
         let version: Option<i32> = sqlx::query_scalar("SELECT max(version) FROM schema_meta")
             .fetch_one(&pool)
             .await?;
-        if version.unwrap_or_default() < 19 {
+        if version.unwrap_or_default() < 20 {
             return Err(
-                "Требуется проверенная схема 19; автоматическая миграция рабочих данных запрещена"
+                "Требуется проверенная схема 20; автоматическая миграция рабочих данных запрещена"
                     .into(),
             );
         }
@@ -322,6 +323,9 @@ async fn dispatch_inner(
         return Ok(response);
     }
     if let Some(response) = deals::route(&context).await? {
+        return Ok(response);
+    }
+    if let Some(response) = crm_board::route(&context).await? {
         return Ok(response);
     }
     if let Some(response) = crm::route(&context).await? {

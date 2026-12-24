@@ -22,9 +22,14 @@ pub async fn notify(
     entity: &str,
     key: Option<String>,
 ) -> Result<()> {
-    sqlx::query("INSERT INTO notifications(id,employee_id,kind,title,description,entity_id,dedupe_key) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(employee_id,dedupe_key) DO NOTHING")
- .bind(Uuid::new_v4()).bind(owner).bind(kind).bind(title.chars().take(300).collect::<String>()).bind(description.chars().take(2000).collect::<String>()).bind(entity).bind(key.unwrap_or_else(||Uuid::new_v4().to_string())).execute(&mut **tx).await?;
-    Ok(())
+    let result = sqlx::query("INSERT INTO notifications(id,employee_id,kind,title,description,entity_id,dedupe_key) VALUES($1,$2,$3,$4,$5,$6,$7)")
+ .bind(Uuid::new_v4()).bind(owner).bind(kind).bind(title.chars().take(300).collect::<String>()).bind(description.chars().take(2000).collect::<String>()).bind(entity).bind(key.unwrap_or_else(||Uuid::new_v4().to_string())).execute(&mut **tx).await;
+    match result {
+        Ok(_) => Ok(()),
+        // RLS skips invisible conflicting rows, so dedupe is checked by the unique index.
+        Err(sqlx::Error::Database(db)) if db.is_unique_violation() => Ok(()),
+        Err(error) => Err(error.into()),
+    }
 }
 pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
     let u = c.actor;

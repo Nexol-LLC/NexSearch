@@ -42,7 +42,7 @@ impl Employee {
 pub async fn transaction(pool: &PgPool, actor: Option<&Employee>, admin: bool) -> Result<Tx> {
     let mut tx = pool.begin().await?;
     sqlx::query("SELECT set_config('nexol.employee_id',$1,true),set_config('nexol.is_admin',$2,true),set_config('nexol.role',$3,true),set_config('nexol.department',$4,true),set_config('statement_timeout','20000',true),set_config('lock_timeout','4000',true)")
-        .bind(actor.map(|a|a.id.to_string()).unwrap_or_default()).bind(if admin {"true"} else {"false"})
+        .bind(actor.map(|a|a.id.to_string()).unwrap_or_default()).bind(if admin || actor.is_some_and(|a|a.is_admin) {"true"} else {"false"})
         .bind(actor.map(|a|a.role.as_str()).unwrap_or("")).bind(actor.map(|a|a.department.as_str()).unwrap_or("main"))
         .execute(&mut *tx).await?;
     Ok(tx)
@@ -80,7 +80,7 @@ pub async fn owned(tx: &mut Tx, actor: &Employee, company: Uuid, write: bool) ->
             .bind(company)
             .fetch_one(&mut **tx)
             .await?;
-    if write && owner != actor.id {
+    if write && owner != actor.id && !actor.leader() {
         return Err(ApiError::denied(
             "Изменять контакты и статус может ответственный сотрудник",
         ));
