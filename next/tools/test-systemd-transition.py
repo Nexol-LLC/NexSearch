@@ -10,6 +10,9 @@ def module(path,name):
 
 def initial_source(initial, legacy):
     for name in ('network','ubuntu','pack'):shutil.copytree(legacy/name,initial/name,ignore=shutil.ignore_patterns('__pycache__','.runtime'),dirs_exist_ok=True)
+    # schema20.sql ships only with the incoming release, but the fixture DB must
+    # already match the schema the new Rust host insists on; seed it from the release tree.
+    shutil.copy2(ROOT/'network/schema20.sql',initial/'network/schema20.sql')
     # The legacy API imports collector/checko/catalog/export modules from the
     # source root before starting. A network-only fixture is not a 1.6.7 install.
     for source in legacy.iterdir():
