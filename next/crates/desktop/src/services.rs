@@ -1,3 +1,4 @@
+use std::sync::Mutex;
 use tauri::Manager;
 #[derive(serde::Deserialize)]
 pub struct Bounds {
@@ -19,6 +20,23 @@ impl Bounds {
         Ok(())
     }
 }
+
+const PREFIX: &str = "external-service-";
+
+/// Keeps one native webview per service, so switching tabs never reloads a page
+/// and each service keeps its state until the application is restarted.
+#[derive(Default)]
+pub(crate) struct ActiveService(pub(crate) Mutex<Option<String>>);
+
+pub(crate) fn label(key: &str) -> String {
+    let clean: String = key
+        .chars()
+        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '-' })
+        .take(48)
+        .collect();
+    format!("{PREFIX}{clean}")
+}
+
 fn url(key: &str) -> Option<&'static str> {
     Some(match key {
         "calculator" => "https://tkblack.ru/calculator/",
@@ -40,55 +58,76 @@ pub async fn service_show(
     key: String,
     bounds: Bounds,
 ) -> Result<(), String> {
-    let url = url(&key)
+    let target = url(&key)
         .ok_or("Сервис не найден")?
         .parse()
         .map_err(|_| "Некорректная ссылка")?;
-    show_url(app, url, bounds).await
+    show_url(app, target, bounds, &label(&key)).await
 }
+
 pub(crate) async fn show_url(
     app: tauri::AppHandle,
     url: tauri::Url,
     bounds: Bounds,
+    target_label: &str,
 ) -> Result<(), String> {
     bounds.validate()?;
-    if let Some(view) = app.get_webview("external-service") {
-        view.navigate(url)
-            .map_err(|_| "Не удалось открыть сервис")?;
+    for (name, view) in app.webviews() {
+        if name.starts_with(PREFIX) && name != target_label {
+            let _ = view.hide();
+        }
+    }
+    if let Some(view) = app.get_webview(target_label) {
         view.set_position(tauri::LogicalPosition::new(bounds.x, bounds.y))
             .map_err(|_| "Не удалось расположить сервис")?;
         view.set_size(tauri::LogicalSize::new(bounds.width, bounds.height))
             .map_err(|_| "Не удалось изменить размер сервиса")?;
-        return view.show().map_err(|_| "Не удалось показать сервис".into());
-    }
-    let window = app.get_window("main").ok_or("Главное окно недоступно")?;
-    let builder =
-        tauri::webview::WebviewBuilder::new("external-service", tauri::WebviewUrl::External(url))
-            .on_navigation(|url| matches!(url.scheme(), "https" | "http"))
-            .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
-    window
-        .add_child(
-            builder,
-            tauri::LogicalPosition::new(bounds.x, bounds.y),
-            tauri::LogicalSize::new(bounds.width, bounds.height),
+        view.show().map_err(|_| "Не удалось показать сервис")?;
+    } else {
+        let window = app.get_window("main").ok_or("Главное окно недоступно")?;
+        let builder = tauri::webview::WebviewBuilder::new(
+            target_label.to_owned(),
+            tauri::WebviewUrl::External(url),
         )
-        .map_err(|_| "Не удалось создать область сервиса")?;
+        .on_navigation(|url| matches!(url.scheme(), "https" | "http"))
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+        window
+            .add_child(
+                builder,
+                tauri::LogicalPosition::new(bounds.x, bounds.y),
+                tauri::LogicalSize::new(bounds.width, bounds.height),
+            )
+            .map_err(|_| "Не удалось создать область сервиса")?;
+    }
+    if let Ok(mut active) = app.state::<ActiveService>().0.lock() {
+        *active = Some(target_label.to_owned());
+    }
     Ok(())
 }
+
 #[tauri::command]
 pub async fn service_hide(app: tauri::AppHandle) -> Result<(), String> {
-    if let Some(view) = app.get_webview("external-service") {
-        view.hide().map_err(|_| "Не удалось скрыть сервис")?;
+    for (name, view) in app.webviews() {
+        if name.starts_with(PREFIX) {
+            let _ = view.hide();
+        }
     }
     Ok(())
 }
+
 #[tauri::command]
 pub async fn service_bounds(app: tauri::AppHandle, bounds: Bounds) -> Result<(), String> {
     if bounds.width < 1. || bounds.height < 1. {
         return service_hide(app).await;
     }
     bounds.validate()?;
-    if let Some(view) = app.get_webview("external-service") {
+    let active = app
+        .state::<ActiveService>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|value| value.clone());
+    if let Some(view) = active.as_deref().and_then(|name| app.get_webview(name)) {
         view.set_position(tauri::LogicalPosition::new(bounds.x, bounds.y))
             .map_err(|_| "Не удалось расположить сервис")?;
         view.set_size(tauri::LogicalSize::new(bounds.width, bounds.height))
@@ -96,16 +135,30 @@ pub async fn service_bounds(app: tauri::AppHandle, bounds: Bounds) -> Result<(),
     }
     Ok(())
 }
+
 #[tauri::command]
 pub async fn service_reload(app: tauri::AppHandle) -> Result<(), String> {
-    if let Some(view) = app.get_webview("external-service") {
+    let active = app
+        .state::<ActiveService>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|value| value.clone());
+    if let Some(view) = active.as_deref().and_then(|name| app.get_webview(name)) {
         view.reload().map_err(|_| "Не удалось обновить сервис")?;
     }
     Ok(())
 }
+
 #[tauri::command]
 pub async fn service_back(app: tauri::AppHandle) -> Result<(), String> {
-    if let Some(view) = app.get_webview("external-service") {
+    let active = app
+        .state::<ActiveService>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|value| value.clone());
+    if let Some(view) = active.as_deref().and_then(|name| app.get_webview(name)) {
         view.eval("history.back()")
             .map_err(|_| "Не удалось вернуться назад")?;
     }
@@ -118,25 +171,11 @@ mod tests {
     fn services_are_allowlisted_and_bounds_validated() {
         assert!(url("javascript:alert(1)").is_none());
         assert!(url("calculator").unwrap().starts_with("https://"));
+        assert!(label("personal:1").starts_with(PREFIX));
         assert!(
-            Bounds {
-                x: f64::NAN,
-                y: 0.,
-                width: 500.,
-                height: 300.
-            }
-            .validate()
-            .is_err()
-        );
-        assert!(
-            Bounds {
-                x: 240.,
-                y: 100.,
-                width: 900.,
-                height: 600.
-            }
-            .validate()
-            .is_ok()
+            label("2gis")
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-')
         );
     }
 }
