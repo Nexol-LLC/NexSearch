@@ -376,7 +376,19 @@ impl Bridge {
         Ok(())
     }
     pub async fn import_session(&self, path: &std::path::Path) -> Result<(), &'static str> {
-        let saved = session_store::read_legacy(path)?;
+        let raw = std::fs::read(path).map_err(|_| "Файл сеанса недоступен")?;
+        // Plain JSON is accepted for local/offline stands: { "token": "...", "device_id": "..." }.
+        // It carries no trust decision — the endpoint still has to pass certificate pinning.
+        let saved = if raw.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{') {
+            let value: Value =
+                serde_json::from_slice(&raw).map_err(|_| "Некорректный файл сеанса")?;
+            serde_json::json!({
+                "token": value["token"],
+                "device_id": value["device_id"],
+            })
+        } else {
+            session_store::read_legacy(path)?
+        };
         self.import_session_value(saved).await
     }
     async fn import_session_value(&self, saved: Value) -> Result<(), &'static str> {

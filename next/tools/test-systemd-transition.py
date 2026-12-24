@@ -10,6 +10,9 @@ def module(path,name):
 
 def initial_source(initial, legacy):
     for name in ('network','ubuntu','pack'):shutil.copytree(legacy/name,initial/name,ignore=shutil.ignore_patterns('__pycache__','.runtime'),dirs_exist_ok=True)
+    # Schema 19-20 (deals, board, contacts) ships only with the incoming release; the
+    # v1.6.7 tag predates them, so seed the release versions to mirror the real host.
+    for name in ('schema19.sql','schema20.sql'):shutil.copy2(ROOT/'network'/name,initial/'network'/name)
     # The legacy API imports collector/checko/catalog/export modules from the
     # source root before starting. A network-only fixture is not a 1.6.7 install.
     for source in legacy.iterdir():
@@ -53,7 +56,7 @@ with psycopg.connect('dbname=postgres',autocommit=True) as c:
  c.execute('CREATE DATABASE nexsearch OWNER nexsearch_owner')
 with psycopg.connect('dbname=nexsearch') as c:
  c.execute('CREATE EXTENSION IF NOT EXISTS pgcrypto');c.execute('SET ROLE nexsearch_owner');c.execute("SELECT set_config('nexol.is_admin','true',true)")
- for name in ('schema.sql','schema14.sql','schema15.sql','schema16.sql','schema17.sql','schema18.sql','schema19.sql'):c.execute((Path('/opt/nexsearch/current/network')/name).read_text())
+ for name in ('schema.sql','schema14.sql','schema15.sql','schema16.sql','schema17.sql','schema18.sql','schema19.sql','schema20.sql'):c.execute((Path('/opt/nexsearch/current/network')/name).read_text())
  c.execute("INSERT INTO employees(id,login,first_name,last_name,password_hash,role,requested_role,approved,is_admin) VALUES(%s,'migration','Проверка','Перехода',%s,'director','director',true,true)",(v['employee'],PasswordHasher().hash('fixture-migration-password')))
  c.execute("INSERT INTO sessions(token_hash,employee_id,device_id,expires_at) VALUES(%s,%s,'old-device',now()+interval '30 days')",(hashlib.sha256(v['token'].encode()).hexdigest(),v['employee']))
  c.execute("INSERT INTO carriers(id,name,inn,phone,email,created_by,updated_by) VALUES(gen_random_uuid(),'Сохранённый перевозчик','7700000016','fixture-phone','fixture@example.org',%s,%s)",(v['employee'],v['employee']))

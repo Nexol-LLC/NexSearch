@@ -107,7 +107,13 @@ pub async fn custom_service_show(
         .iter()
         .find(|s| s.id == id)
         .ok_or("Личный сервис не найден")?;
-    crate::services::show_url(app, service.url.clone(), bounds).await
+    crate::services::show_url(
+        app,
+        service.url.clone(),
+        bounds,
+        &crate::services::label(&format!("personal-{id}")),
+    )
+    .await
 }
 #[tauri::command]
 pub async fn workspace_get(

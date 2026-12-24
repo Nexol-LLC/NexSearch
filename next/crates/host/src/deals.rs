@@ -177,7 +177,7 @@ async fn read(c: &RequestContext<'_>, id: Uuid) -> Result<Value> {
             .fetch_optional(&mut *tx)
             .await?
     );
-    deal["documents"] = json!(documents::list(&mut tx, id).await?);
+    deal["documents"] = json!(documents::list(&mut tx, id, c.actor.id).await?);
     let payments: Vec<Value> = sqlx::query_scalar(
         "SELECT to_jsonb(p) FROM deal_payments p WHERE deal_id=$1 ORDER BY paid_on DESC,created_at DESC",
     ).bind(id).fetch_all(&mut *tx).await?;
@@ -350,8 +350,30 @@ async fn update(c: &RequestContext<'_>, id: Uuid) -> Result<Value> {
             }
         }
     }
+    if stage == "closed" {
+        let total: i64 = sqlx::query_scalar("SELECT count(*) FROM deal_steps WHERE deal_id=$1")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+        if total > 0 {
+            let missing: Option<i16> = sqlx::query_scalar(
+                "SELECT s::smallint FROM generate_series(1,12) s WHERE NOT EXISTS (SELECT 1 FROM deal_steps st WHERE st.deal_id=$1 AND st.step=s AND st.status='completed') ORDER BY s LIMIT 1",
+            )
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if let Some(n) = missing {
+                return Err(ApiError::conflict(format!(
+                    "Нельзя закрыть сделку: не заполнен шаг {n}."
+                )));
+            }
+        }
+    }
     sqlx::query(
-        "UPDATE deals SET stage=$2,details=$3,revision=revision+1,updated_at=now() WHERE id=$1",
+        "UPDATE deals SET stage=$2,details=$3,revision=revision+1,updated_at=now(),
+           closed_at=CASE WHEN $2='closed' THEN COALESCE(closed_at,now()) ELSE NULL END,
+           archived_at=CASE WHEN $2='closed' THEN COALESCE(archived_at,now()) ELSE NULL END
+         WHERE id=$1",
     )
     .bind(id)
     .bind(stage)

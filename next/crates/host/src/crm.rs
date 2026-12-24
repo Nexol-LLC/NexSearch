@@ -11,7 +11,7 @@ use uuid::Uuid;
 pub fn path_id(value: &str) -> Result<Uuid> {
     Uuid::parse_str(value).map_err(|_| ApiError::invalid("Некорректный идентификатор"))
 }
-const COMPANY: &str = "SELECT to_jsonb(r) FROM (SELECT co.id,co.payload,l.employee_id,l.status AS lead_status,l.called,l.call_note,l.called_at,l.revision,cl.stage,cl.revision AS stage_revision,cl.origin,cl.destination,cl.cargo,cl.weight_kg,COALESCE(cl.active,false) AS is_client,e.first_name AS owner_first_name,e.last_name AS owner_last_name FROM companies co JOIN employee_leads l ON l.company_id=co.id JOIN employees e ON e.id=l.employee_id LEFT JOIN employee_clients cl ON cl.company_id=co.id";
+const COMPANY: &str = "SELECT to_jsonb(r) FROM (SELECT co.id,co.payload,co.name AS co_name,co.inn AS co_inn,co.role,co.extra_info,co.created_at AS co_created_at,l.employee_id,l.status AS lead_status,l.called,l.call_note,l.called_at,l.revision,l.stage AS board_stage,l.zone AS board_zone,cl.stage,cl.revision AS stage_revision,cl.origin,cl.destination,cl.cargo,cl.weight_kg,COALESCE(cl.active,false) AS is_client,e.first_name AS owner_first_name,e.last_name AS owner_last_name FROM companies co JOIN employee_leads l ON l.company_id=co.id JOIN employees e ON e.id=l.employee_id LEFT JOIN employee_clients cl ON cl.company_id=co.id";
 pub fn present(mut row: Value) -> Value {
     let mut payload = row
         .as_object_mut()
@@ -90,7 +90,7 @@ pub async fn route(c: &RequestContext<'_>) -> Result<Option<Response>> {
         }
         ("GET", ["api", "leads"]) => {
             let values: Vec<Value> = if user.role == "director" {
-                sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT co.id,co.payload,l.employee_id,l.status AS lead_status,l.called,l.call_note,l.called_at,l.revision,e.login AS assigned_to FROM companies co LEFT JOIN employee_leads l ON l.company_id=co.id LEFT JOIN employees e ON e.id=l.employee_id ORDER BY co.created_at DESC) r").fetch_all(&mut *tx).await?
+                sqlx::query_scalar("SELECT to_jsonb(r) FROM (SELECT co.id,co.payload,l.employee_id,l.status AS lead_status,l.called,l.call_note,l.called_at,l.revision,l.stage AS board_stage,l.zone AS board_zone,e.login AS assigned_to FROM companies co LEFT JOIN employee_leads l ON l.company_id=co.id LEFT JOIN employees e ON e.id=l.employee_id ORDER BY co.created_at DESC) r").fetch_all(&mut *tx).await?
             } else {
                 sqlx::query_scalar(&format!(
                     "{COMPANY} WHERE l.employee_id=$1 ORDER BY l.created_at DESC) r"

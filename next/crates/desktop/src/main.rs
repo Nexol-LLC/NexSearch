@@ -221,6 +221,7 @@ fn main() {
             .build()?;
             Ok(())
         })
+        .manage(services::ActiveService::default())
         .invoke_handler(tauri::generate_handler![
             legacy_request,
             open_external,

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>tz map harness</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f8fb;margin:0;padding:16px}
+.card{max-width:1080px;margin:0 auto;background:#fff;border:1px solid #d7e6ef;border-radius:14px;padding:16px}
+.sel{margin:8px 0;font-size:14px;color:#20495e}
+.sel b{font-size:20px}</style></head>
+<body><div class="card">
+<h3 style="margin:0 0 10px;color:#20495e">Часовые пояса</h3>
+<div class="sel">Выбран: <b id="picked">Москва</b></div>
+<div id="map"></div>
+</div>
+<script src="assets/d3.min.js"></script>
+<script src="assets/tzmap20.js"></script>
+<script>
+  NexolTzMap.render(document.getElementById('map'), {
+    base: './assets/',
+    selected: 'Москва',
+    onReady: (ctl) => { window.__ctl = ctl; },
+    onSelect: (c) => {
+      const nm = c.ru || c.name;
+      document.getElementById('picked').textContent = nm;
+      window.__picked = nm;
+    },
+  });
+</script>
+</body></html>
