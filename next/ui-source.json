@@ -1,15 +1,8 @@
 {
   "baseline_version": "1.6.7",
-  "reference_commit": "7a5e7e6c5a14b3e2d232a725be3f1a383b600de3",
+  "reference_commit": "8a7f22f475ed4f4686a4ed83c59fa63f7f2ee576",
   "source": "current working tree; confirmed mail fixes included",
   "files": [
-    {
-      "source": "network/web/rust_bridge.js",
-      "destination": "assets/rust_bridge.js",
-      "source_sha256": "be38611fbd833ac78958302055c043d7432e812b7a065938a67926260fcedd66",
-      "sha256": "be38611fbd833ac78958302055c043d7432e812b7a065938a67926260fcedd66",
-      "adaptation": null
-    },
     {
       "source": "network/web/app.js",
       "destination": "assets/app.js",
@@ -62,8 +55,8 @@
     {
       "source": "network/web/crm20.css",
       "destination": "assets/crm20.css",
-      "source_sha256": "a3e821d8065ee9972f83a6428950e41eed1b148bdac1f1ec05750e350e12c11e",
-      "sha256": "a3e821d8065ee9972f83a6428950e41eed1b148bdac1f1ec05750e350e12c11e",
+      "source_sha256": "6d86e0ce6f263cce73e69f00827e573afd735e406f30748b4e6114a548843d8f",
+      "sha256": "6d86e0ce6f263cce73e69f00827e573afd735e406f30748b4e6114a548843d8f",
       "adaptation": null
     },
     {
@@ -211,6 +204,13 @@
       "destination": "assets/russia_tz.geo.json",
       "source_sha256": "182ba305913ebcf370df09069337cc3f737cff1c5430cbb421089052ca6d2958",
       "sha256": "182ba305913ebcf370df09069337cc3f737cff1c5430cbb421089052ca6d2958",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/rust_bridge.js",
+      "destination": "assets/rust_bridge.js",
+      "source_sha256": "be38611fbd833ac78958302055c043d7432e812b7a065938a67926260fcedd66",
+      "sha256": "be38611fbd833ac78958302055c043d7432e812b7a065938a67926260fcedd66",
       "adaptation": null
     },
     {

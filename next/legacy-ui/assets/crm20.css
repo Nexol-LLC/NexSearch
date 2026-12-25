@@ -747,3 +747,15 @@ html[data-theme="dark"] .mail-search16{background:#1a2142;color:#eef2ff}
 html[data-theme="dark"] .mail-item16{background:#1a2142;color:#eef2ff}
 html[data-theme="dark"] .mail-item16:hover{background:#232c52;color:#eef2ff}
 html[data-theme="dark"] .mail-item16.unread{background:#20294f;color:#eef2ff}
+/* Board zones and topbar: dark-theme overexposure fix (25.12) */
+html[data-theme="dark"] .zone20-tlk{background:linear-gradient(180deg,rgba(16,185,129,.16),rgba(16,185,129,.07));border-color:#10b981;color:#86efac}
+html[data-theme="dark"] .zone20-refused{background:linear-gradient(180deg,rgba(251,113,133,.17),rgba(251,113,133,.07));border-color:#fb7185;color:#fda4af}
+html[data-theme="dark"] .zone20 h3{color:#eef2ff}
+html[data-theme="dark"] .zone20 h3 span{background:rgba(255,255,255,.14);color:#eef2ff}
+html[data-theme="dark"] .zone20 .leadcard20{background:#1a2142;border-color:#2c3760;color:#eef2ff}
+html[data-theme="dark"] .zone20 .leadcard20 p,html[data-theme="dark"] .zone20 .leadcard20 small,html[data-theme="dark"] .zone20 .leadcard20 .detail span{color:#94a3c8}
+html[data-theme="dark"] .leadcol20-add{background:rgba(255,255,255,.05);border-color:#3b4a7a;color:#aeb9e2}
+html[data-theme="dark"] .connection-state{background:rgba(52,211,153,.16);color:#86efac}
+html[data-theme="dark"] .connection-state i{background:#34d399;box-shadow:0 0 6px #34d399}
+html[data-theme="dark"] .topbar .transport-choice16 select{background:#1a2142;color:#c7d2fe;border-color:#2c3760}
+html[data-theme="dark"] .topbar .transport-choice16 select option{background:#1a2142;color:#c7d2fe}
