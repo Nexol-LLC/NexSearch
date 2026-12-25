@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub const FIXED_STAGE: &str = "Новый/Неразобранное";
-pub const DEFAULT_STAGES: [&str; 3] = ["Целевой", "В работе", "На рассылку"];
 pub const STEP_NAMES: [&str; 12] = [
     "Документы перевозчика",
     "Проверка СБ ТЛК",
@@ -168,12 +167,13 @@ async fn move_lead(c: &RequestContext<'_>, company: Uuid) -> Result<Value> {
             .bind(company)
             .fetch_optional(&mut *tx)
             .await?;
-    if let Some(owner) = owner {
-        if owner != c.actor.id && !c.actor.leader() {
-            return Err(ApiError::denied(
-                "Изменять контакты и статус может ответственный сотрудник",
-            ));
-        }
+    if let Some(owner) = owner
+        && owner != c.actor.id
+        && !c.actor.leader()
+    {
+        return Err(ApiError::denied(
+            "Изменять контакты и статус может ответственный сотрудник",
+        ));
     }
     let effective = owner.unwrap_or(c.actor.id);
     if owner.is_none() {
@@ -733,12 +733,12 @@ async fn save_step(c: &RequestContext<'_>, deal_id: Uuid, n: i16) -> Result<Valu
             "Приватная заметка и документы шага доступны только автору",
         ));
     }
-    if let Some(rev) = b.get("revision").and_then(Value::as_i64) {
-        if row["revision"].as_i64() != Some(rev) {
-            return Err(ApiError::conflict(
-                "Шаг изменён в другом окне. Обновите сделку.",
-            ));
-        }
+    if let Some(rev) = b.get("revision").and_then(Value::as_i64)
+        && row["revision"].as_i64() != Some(rev)
+    {
+        return Err(ApiError::conflict(
+            "Шаг изменён в другом окне. Обновите сделку.",
+        ));
     }
     let note = if b.get("note").is_some() {
         db::text(b, "note", 5000, false)?
