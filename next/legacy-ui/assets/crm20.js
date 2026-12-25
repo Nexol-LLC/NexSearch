@@ -142,6 +142,14 @@ const WIDGETS20 = {
       <h3>Найти новых клиентов</h3>
       <p class="hw-note20">Настройте критерии и запустите поиск. Найденные компании попадут в CRM → Лиды в колонку «Новый/Неразобранное».</p>
       <div id="hw20-criteria"></div>
+      <div class="hw-inn20">
+        <label class="hw-inn-label" for="hw20-inn">Знаете компанию? Найдите её по ИНН — загрузим данные из реестра и добавим в вашу базу</label>
+        <div class="hw-inn-row">
+          <input id="hw20-inn" inputmode="numeric" maxlength="10" placeholder="ИНН организации · 10 цифр" autocomplete="off" aria-label="ИНН организации">
+          <button type="button" id="hw20-inn-go">Найти по ИНН</button>
+        </div>
+        <div id="hw20-inn-status" class="hw-inn-status" role="status"></div>
+      </div>
       <div class="hw-search-actions">
         <button type="button" id="hw20-start" class="primary">Начать поиск ↗</button>
         <button type="button" id="hw20-stop" hidden>Остановить поиск</button>
@@ -185,6 +193,7 @@ function renderHome20() {
 }
 function wireHomeWidgets20() {
   el20('hw20-filters').onclick = () => { if (typeof buildCriteria === 'function') buildCriteria(); el20('criteria-dialog')?.showModal(); };
+  wireInnLookup20(el20('hw20-inn'), el20('hw20-inn-go'), el20('hw20-inn-status'));
   el20('hw20-start').onclick = startHomeSearch20;
   el20('hw20-stop').onclick = stopHomeSearch20;
   el20('hw20-to-leads').onclick = () => showCrm20('leads');
@@ -196,6 +205,66 @@ function wireHomeWidgets20() {
   refreshHomeJob20();
   loadHomeStats20();
   loadHomeTasks20();
+}
+function normInn20(value) { return String(value || '').replace(/\D+/g, '').slice(0, 10); }
+function innErrorMessage20(error) {
+  if (error?.status === 422) return 'Проверьте ИНН и статус организации — компания должна быть действующей.';
+  if (error?.status === 409) return error.message || 'Компания уже закреплена за другим сотрудником.';
+  return error?.message || 'Не удалось проверить ИНН.';
+}
+function bindInnInput20(input) {
+  if (!input) return;
+  input.addEventListener('input', () => {
+    const clean = normInn20(input.value);
+    if (input.value !== clean) input.value = clean;
+  });
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); input.closest('.hw-inn-row, .inn20-dialog-row')?.querySelector('button')?.click(); }
+  });
+}
+function wireInnLookup20(input, button, status, opts = {}) {
+  if (!input || !button) return;
+  bindInnInput20(input);
+  const setStatus = (text, bad = false) => { if (status) { status.textContent = text || ''; status.classList.toggle('error', !!bad); } };
+  button.onclick = async () => {
+    const inn = normInn20(input.value);
+    if (!/^\d{10}$/.test(inn)) { setStatus('Нужен ИНН организации из 10 цифр', true); input.focus(); return; }
+    button.disabled = true; setStatus('Проверяем компанию в реестре…');
+    try {
+      const result = await api('/api/search/inn', { method: 'POST', body: JSON.stringify({ inn }) });
+      const company = result.company || {};
+      const name = company.name || company.co_name || company.co_inn || inn;
+      setStatus((result.added ? 'Компания найдена и добавлена: ' : 'Компания уже есть в вашей базе: ') + name);
+      notice((result.added ? 'Компания «' + name + '» добавлена в вашу базу' : 'Компания «' + name + '» уже есть в вашей базе'));
+      try { await refreshState(); } catch { /* optional */ }
+      if (opts.after) await opts.after(result);
+      if (company.id) {
+        const open = () => openCompany20(company.id, { name, onSaved: opts.reload });
+        if (typeof openCompany20 === 'function') open(); else notice('Компания добавлена в лиды', true);
+      }
+    } catch (error) {
+      setStatus(innErrorMessage20(error), true);
+    } finally {
+      if (button.isConnected) button.disabled = false;
+    }
+  };
+}
+function openInnDialog20(after) {
+  openEditor('Поиск компании по ИНН', `<p class="muted20">Введите ИНН организации из 10 цифр. Карточка загружается из реестра (Чекко / ФНС); действующая компания попадёт в ваши лиды, после чего её можно взять в работу и в клиентскую базу.</p>
+    <label>ИНН организации<input id="inn20-dialog-input" inputmode="numeric" maxlength="10" placeholder="10 цифр" autocomplete="off" required></label>
+    <p class="muted20">Если компания уже закреплена за другим сотрудником, дубликат не создаётся.</p>`, async () => {
+    const inn = normInn20(val20('inn20-dialog-input'));
+    if (!/^\d{10}$/.test(inn)) throw new Error('Нужен ИНН организации из 10 цифр');
+    const result = await api('/api/search/inn', { method: 'POST', body: JSON.stringify({ inn }) });
+    const company = result.company || {};
+    notice(result.added ? 'Компания добавлена в вашу базу' : 'Компания уже есть в вашей базе');
+    return async () => {
+      try { await refreshState(); } catch { /* optional */ }
+      if (after) { try { await after(); } catch { /* optional */ } }
+      if (company.id) await openCompany20(company.id, { name: company.name || company.co_name, onSaved: after });
+    };
+  });
+  setTimeout(() => el20('inn20-dialog-input')?.focus(), 60);
 }
 function refreshHomeMeta20() {
   const box = el20('hw20-criteria'); if (!box) return;
@@ -292,7 +361,6 @@ function setHomeEditing20(on) {
   const grid = el20('home20-grid'); if (!grid) return;
   grid.classList.toggle('home20-editing', on);
   const bar = el20('home20-editbar'); if (bar) bar.hidden = !on;
-  grid.querySelectorAll('.home20-widget').forEach(w => { w.draggable = on; });
   if (!on) { homeOrder20 = orderedWidgets20(); ls20.set(userKey20('home-order'), homeOrder20); }
 }
 function endHomeEdit20() { setHomeEditing20(false); renderHome20(); }
@@ -324,7 +392,7 @@ function wireWidgetDrag20() {
 function renderHome20KeepEdit20() {
   // re-render only the DOM grid without losing editing state or reloading data
   const grid = el20('home20-grid'); if (!grid) return;
-  grid.innerHTML = orderedWidgets20().map(key => `<article class="home20-widget ${WIDGETS20[key].cls}" data-hw="${key}" draggable="${homeEditing20}">${WIDGETS20[key].html()}</article>`).join('');
+  grid.innerHTML = orderedWidgets20().map(key => `<article class="home20-widget ${WIDGETS20[key].cls}" data-hw="${key}" draggable="false">${WIDGETS20[key].html()}</article>`).join('');
   grid.classList.toggle('home20-editing', homeEditing20);
   wireHomeWidgets20();
 }
@@ -566,14 +634,38 @@ function companyRoleLabel20(role) { return { client: 'Клиент', carrier: '�
 function companyRoleOptions20(role) {
   return [['client', 'Клиент'], ['carrier', 'Перевозчик'], ['intermediary', 'Посредник']].map(([k, v]) => `<option value="${k}" ${(role || 'client') === k ? 'selected' : ''}>${v}</option>`).join('');
 }
+function openTransferCompany20(company, opts = {}) {
+  if (!company?.id) return;
+  api('/api/companies/' + company.id + '/transfer-targets').then(data => {
+    const employees = data.employees || [];
+    openEditor('Передать клиента', `<div class="prof20-transfer20"><strong>${H20(company.name || company.co_name || 'Компания')}</strong><p>Новому ответственному перейдут карточка, контакты и открытые задачи. Статус и история сохранятся.</p></div>
+      <label>Новый ответственный<select id="transfer-owner162" required><option value="">Выберите сотрудника</option>${employees.map(p => `<option value="${H20(p.id)}">${H20([p.first_name, p.last_name].filter(Boolean).join(' '))}</option>`).join('')}</select></label>
+      <label>Комментарий к передаче<textarea id="transfer-note162" rows="4" maxlength="3000" placeholder="Необязательно"></textarea></label>
+      ${!employees.length ? '<p class="notice">Нет доступных сотрудников для передачи.</p>' : ''}`, async () => {
+      const target = val20('transfer-owner162');
+      if (!target) throw new Error('Выберите сотрудника');
+      await api('/api/companies/' + company.id + '/transfer', { method: 'POST', body: JSON.stringify({ employee_id: target, revision: company.revision, note: val20('transfer-note162') }) });
+      notice('Клиент передан');
+      return async () => {
+        try { await refreshState(); } catch { /* optional */ }
+        if (opts.onSaved) { try { await opts.onSaved(); } catch { /* optional */ } }
+        if (view === 'crm' && typeof refreshCrm20 === 'function') { try { await refreshCrm20(); } catch { /* optional */ } }
+      };
+    });
+    const save = el20('save-editor');
+    if (save) { save.textContent = 'Передать клиента'; save.disabled = !employees.length; }
+  }).catch(noticeError20);
+}
+
 async function openCompany20(id, opts = {}) {
   if (!id) return;
   try {
-    const [company, dealsData, mailData, contactsData] = await Promise.all([
+    const [company, dealsData, mailData, contactsData, financialData] = await Promise.all([
       api('/api/companies/' + id),
       api('/api/deals?q=' + encodeURIComponent(opts.name || '')).catch(() => ({ deals: [] })),
       api('/api/mail/messages?company_id=' + id + '&limit=20').catch(() => ({ messages: [] })),
-      api('/api/contacts?company_id=' + id).catch(() => ({ contacts: [] }))
+      api('/api/contacts?company_id=' + id).catch(() => ({ contacts: [] })),
+      api('/api/company/' + id + '/financial').catch(() => ({ financial: null }))
     ]);
     const c = company || {};
     const name = c.name || c.co_name || opts.name || 'Компания';
@@ -587,6 +679,70 @@ async function openCompany20(id, opts = {}) {
     const mail = mailData.messages || [];
     const manual = contactsData.contacts || [];
     const stage = c.board_stage ?? c.lead_stage ?? c.stage ?? '';
+    const ogrn = c.ogrn || '';
+    const kpp = c.kpp || '';
+    const regDate = c.registration_date || '';
+    const site = c.website || '';
+    const lawStatus = c.status || '';
+    const source = c.source || c.source_url || '';
+    const myLead = c.employee_id === user?.id;
+    const isTaken = c.is_client === true || c.lead_status === 'taken';
+    const canTransfer = ['manager', 'director'].includes(user?.role) && !!c.employee_id && ['new', 'processing', 'taken'].includes(c.lead_status || 'new');
+    const fin = { ...(c.financial && typeof c.financial === 'object' ? c.financial : {}), ...(financialData && typeof financialData.financial === 'object' && financialData.financial ? financialData.financial : {}) };
+    const finReports = fin.reports && typeof fin.reports === 'object' ? fin.reports : {};
+    const finYears = Object.keys(finReports).sort((a, b) => Number(b) - Number(a));
+    const finYear = fin.year || (finYears[0] ? Number(finYears[0]) : null);
+    const finMoney = v => { if (v == null || v === '') return 'Не опубликовано'; try { return typeof money === 'function' ? money(v) : rub20(v); } catch { return rub20(v); } };
+    const reportValue = v => v && typeof v === 'object' ? (v['СумОтч'] ?? v['Сум'] ?? null) : v;
+    const finNumber = (key, code) => {
+      const direct = fin[key];
+      if (direct != null && direct !== '') return direct;
+      for (const y of finYears) {
+        const v = reportValue((finReports[y] || {})[code]);
+        if (v != null && v !== '') return v;
+      }
+      return null;
+    };
+    const finCards = [
+      ['Выручка', finNumber('revenue_rub', '2110')],
+      ['Чистая прибыль', finNumber('profit_rub', '2400')],
+      ['Активы', finNumber('assets_rub', '1600')],
+      ['Уставный капитал', finNumber('capital_rub', '1310')],
+      ['Транспортный налог' + (fin.tax_year ? ' · ' + fin.tax_year : ''), finNumber('transport_tax_rub', null)]
+    ];
+    const reportLink = value => { const url = String(value || ''); return /^https?:\/\//i.test(url) ? url : ''; };
+    const finReportsHtml = finYears.length ? `<details class="prof20-fin-reports20"><summary>Все отчёты по годам · ${H20(finYears.length)}</summary>
+      <table class="prof20-fin-table20"><thead><tr><th>Год</th><th>Выручка</th><th>Прибыль</th><th>Активы</th><th>Отчёт</th></tr></thead><tbody>${finYears.map(y => {
+        const r = finReports[y] || {};
+        const link = reportLink(fin.report_links?.[y]);
+        return `<tr><td>${H20(y)}</td><td>${H20(finMoney(reportValue(r['2110'])))}</td><td>${H20(finMoney(reportValue(r['2400'])))}</td><td>${H20(finMoney(reportValue(r['1600'])))}</td><td>${link ? `<a href="${esc(link)}" target="_blank" rel="noreferrer">PDF ↗</a>` : '—'}</td></tr>`;
+      }).join('')}</tbody></table>
+      ${finYears.map(y => `<details class="prof20-fin-all20"><summary>Все показатели отчёта · ${H20(y)}</summary><table class="prof20-fin-table20"><thead><tr><th>Код строки</th><th>Значение, ₽</th></tr></thead><tbody>${Object.entries(finReports[y] || {}).map(([code, value]) => `<tr><td>${H20(code)}</td><td>${typeof value === 'number' ? H20(finMoney(value)) : H20(typeof value === 'object' ? JSON.stringify(value) : value)}</td></tr>`).join('')}</tbody></table></details>`).join('')}
+    </details>` : '';
+    const financeHtml = `<div class="prof20-section prof20-fin20"><h3>Финансовые сведения${finYear ? ' · ' + H20(finYear) : ''}</h3>
+      <div class="prof20-fin-grid">${finCards.map(([k, v]) => `<div><span>${esc(k)}</span><strong>${H20(finMoney(v))}</strong></div>`).join('')}</div>
+      ${finReportsHtml}
+      <p class="muted20">${H20(fin.message || 'Суммы в рублях. Источник: Чекко / ФНС.')}</p></div>`;
+    const takeBar = isTaken
+      ? `<div class="prof20-takebar20 is-in20"><span>Компания в клиентской базе — её можно выбрать в сделке и задачах.</span><span class="pill20 green">В клиентской базе</span></div>`
+      : myLead ? `<div class="prof20-takebar20"><span>Компания в лидах. Отметьте, что связались, и возьмите в работу — она появится в «Клиенты → Компании».</span><button type="button" id="pc20-take" class="primary">Взять в работу и в клиенты</button></div>` : '';
+    const transferHtml = canTransfer ? `<div class="prof20-toolrow20"><button type="button" id="pc20-transfer">Передать клиента</button><span class="muted20">Доступно руководителю отдела и генеральному директору</span></div>` : '';
+    const workSection = myLead ? `<div class="prof20-section">
+        <h3>Работа с компанией</h3>
+        <div class="prof20-work-grid">
+          <label>Статус клиента<select id="pc20-status">${Object.entries(statuses).map(([k, v]) => `<option value="${k}" ${(c.lead_status || 'new') === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+          <label class="prof20-check20"><input type="checkbox" id="pc20-called" ${c.called ? 'checked' : ''}> Позвонили</label>
+        </div>
+        <label>Описание звонка<textarea id="pc20-call-note" maxlength="10000" placeholder="О чём договорились и что сделать дальше">${H20(c.call_note || '')}</textarea></label>
+        ${isTaken ? `<label>Этап клиента<input id="pc20-stage" maxlength="500" value="${H20(c.stage || 'В работе')}" placeholder="Например: В работе"></label>
+        <div class="form-grid">
+          <label>Откуда<input id="pc20-origin" maxlength="200" value="${H20(c.origin || '')}"></label>
+          <label>Куда<input id="pc20-destination" maxlength="200" value="${H20(c.destination || '')}"></label>
+          <label>Груз<input id="pc20-cargo" maxlength="500" value="${H20(c.cargo || '')}"></label>
+          <label>Масса, кг<input id="pc20-weight" type="number" min="0" max="1000000" step="1" value="${c.weight_kg == null ? '' : H20(c.weight_kg)}"></label>
+        </div>` : '<p class="muted20">Чтобы клиент появился в клиентской базе, выберите статус «Взят в работу» и отметьте «Позвонили».</p>'}
+        <div class="step20-actions"><button type="button" id="pc20-work-save" class="primary">Сохранить статус и данные клиента</button><span id="pc20-work-saved" class="muted20"></span></div>
+      </div>` : '';
     const html = `
       <div class="prof20-grid">
         <div class="detail"><span>Название</span><strong>${H20(name)}</strong></div>
@@ -600,9 +756,18 @@ async function openCompany20(id, opts = {}) {
         <div class="detail"><span>Руководитель</span><strong>${H20(c.director || '—')}</strong></div>
         <div class="detail"><span>Адрес</span><strong>${H20(c.legal_address || c.address || '—')}</strong></div>
         <div class="detail"><span>Сфера</span><strong>${H20(c.segment || '—')}</strong></div>
-        <div class="detail"><span>Статус</span><strong>${H20(statuses[c.lead_status] || c.lead_status || '—')}</strong></div>
+        <div class="detail"><span>Статус лида</span><strong>${H20(statuses[c.lead_status] || c.lead_status || '—')}</strong></div>
+        ${lawStatus ? `<div class="detail"><span>Юр. статус</span><strong>${H20(lawStatus)}</strong></div>` : ''}
+        ${ogrn ? `<div class="detail"><span>ОГРН</span><strong>${H20(ogrn)}</strong></div>` : ''}
+        ${kpp ? `<div class="detail"><span>КПП</span><strong>${H20(kpp)}</strong></div>` : ''}
+        ${regDate ? `<div class="detail"><span>Дата регистрации</span><strong>${H20(regDate)}</strong></div>` : ''}
+        ${site ? `<div class="detail"><span>Сайт</span><strong><a href="${esc(/^https?:\/\//i.test(site) ? site : 'https://' + site)}" target="_blank" rel="noreferrer">${H20(site)}</a></strong></div>` : ''}
+        ${source ? `<div class="detail"><span>Источник</span><strong>${/^https?:\/\//i.test(source) ? `<a href="${esc(source)}" target="_blank" rel="noreferrer">${H20(c.source || source)}</a>` : H20(source)}</strong></div>` : ''}
       </div>
-      ${c.website ? `<p class="muted20">Сайт: ${H20(c.website)}</p>` : ''}
+      ${takeBar}
+      ${transferHtml}
+      ${financeHtml}
+      ${workSection}
       ${c.call_note ? `<div class="prof20-section"><h3>Описание звонка</h3><p>${H20(c.call_note)}</p></div>` : ''}
       <div class="prof20-section">
         <h3>Дополнительно о компании</h3>
@@ -635,7 +800,42 @@ async function openCompany20(id, opts = {}) {
       } catch (error) { noticeError20(error); const saved = el20('pc20-saved'); if (saved) saved.textContent = error.message; }
       finally { if (saveButton.isConnected) saveButton.disabled = false; }
     };
-    crmPage20.querySelectorAll?.('[data-crmtab]');
+    const workSave = el20('pc20-work-save');
+    if (workSave) workSave.onclick = async () => {
+      workSave.disabled = true;
+      const status = val20('pc20-status') || c.lead_status || 'new';
+      const called = checked20('pc20-called');
+      try {
+        const updated = await api('/api/leads/' + id, { method: 'PATCH', body: JSON.stringify({ status, called, call_note: val20('pc20-call-note'), revision: c.revision ?? 0 }) });
+        if (isTaken) {
+          const fresh = await api('/api/companies/' + id).catch(() => null);
+          const clientActive = fresh ? (fresh.is_client === true || fresh.lead_status === 'taken') : false;
+          if (clientActive) {
+            const weightText = val20('pc20-weight');
+            const stageRes = await api('/api/clients/' + id + '/stage', { method: 'PATCH', body: JSON.stringify({ stage: val20('pc20-stage'), revision: fresh?.stage_revision ?? c.stage_revision ?? 0 }) });
+            await api('/api/clients/' + id + '/route', { method: 'PATCH', body: JSON.stringify({ origin: val20('pc20-origin'), destination: val20('pc20-destination'), cargo: val20('pc20-cargo'), weight_kg: weightText === '' ? null : Number(weightText), revision: stageRes.revision }) });
+          }
+        }
+        notice('Статус и данные клиента сохранены');
+        try { await refreshState(); } catch { /* optional */ }
+        if (opts.onSaved) { try { await opts.onSaved(updated); } catch { /* optional */ } }
+        await openCompany20(id, opts);
+      } catch (error) { noticeError20(error); const saved = el20('pc20-work-saved'); if (saved) saved.textContent = error.message; if (workSave.isConnected) workSave.disabled = false; }
+    };
+    const takeBtn = el20('pc20-take');
+    if (takeBtn) takeBtn.onclick = async () => {
+      takeBtn.disabled = true;
+      try {
+        const updated = await api('/api/leads/' + id, { method: 'PATCH', body: JSON.stringify({ status: 'taken', called: true, call_note: c.call_note || '', revision: c.revision ?? 0 }) });
+        notice('Компания взята в работу и добавлена в клиенты');
+        closeEditor();
+        try { await refreshState(); } catch { /* optional */ }
+        if (opts.onSaved) { try { await opts.onSaved(updated); } catch { /* optional */ } }
+        if (view === 'crm' && typeof refreshCrm20 === 'function') refreshCrm20(); else loadHomeStats20();
+      } catch (error) { noticeError20(error); if (takeBtn.isConnected) takeBtn.disabled = false; }
+    };
+    const transferBtn = el20('pc20-transfer');
+    if (transferBtn) transferBtn.onclick = () => openTransferCompany20(c, opts);
     document.querySelectorAll('[data-pc20-deal]').forEach(b => b.onclick = () => { const dealId = b.dataset.pc20Deal; closeEditor(); openDeal20(dealId); });
     const newDeal = el20('pc20-new-deal');
     if (newDeal) newDeal.onclick = () => { closeEditor(); openDealCreate20({ company_id: id, company_name: name }); };
@@ -653,7 +853,7 @@ const leadZone20 = c => c.board_zone ?? c.zone ?? '';
 function leadCard20(c, compact = false) {
   const note = c.call_note || c.note || '';
   const status = statuses[c.lead_status] || c.lead_status || '';
-  return `<div class="leadcard20" draggable="true" data-lead-id="${H20(c.id)}" data-lead-rev="${H20(c.revision ?? 0)}" title="${esc(leadName20(c))}">
+  return `<div class="leadcard20" draggable="false" data-lead-id="${H20(c.id)}" data-lead-rev="${H20(c.revision ?? 0)}" title="${esc(leadName20(c))}">
     <h4>${H20(leadName20(c))}</h4>
     <div class="lc-meta">${leadInn20(c) ? `<span>ИНН ${H20(leadInn20(c))}</span>` : ''}${status && !compact ? `<span class="pill20">${H20(status)}</span>` : ''}</div>
     ${note && !compact ? `<p>${H20(note)}</p>` : ''}
@@ -808,7 +1008,7 @@ function clientsSort20(id, current, options) {
   return `<select id="${id}">${options.map(([k, v]) => `<option value="${k}" ${k === current ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
 }
 let contactsOrder20 = ls20.get('crm.contactsOrder', 'recent'), contactsQuery20 = '';
-let companiesOrder20 = ls20.get('crm.companiesOrder', 'recent'), companiesQuery20 = '';
+let companiesOrder20 = ls20.get('crm.companiesOrder', 'recent'), companiesQuery20 = '', companiesOwner20 = '', companiesOwnerUser20 = '';
 let carriersQuery20 = '';
 
 async function renderClients20(token) {
@@ -884,20 +1084,34 @@ async function editContact20(contact, after) {
 }
 async function drawCompanies20(token) {
   const box = el20('clients20-body'); if (!box) return;
-  box.innerHTML = `<div class="crm20-toolbar"><input id="companies20-search" type="search" placeholder="Поиск компаний: название, ИНН, дополнительно" value="${H20(companiesQuery20)}">${clientsSort20('companies20-order', companiesOrder20, [['recent', 'Сначала новые'], ['name', 'По названию'], ['deals', 'По числу сделок']])}<span class="grow"></span></div><div class="crm20-empty">Загружаем компании…</div>`;
+  const leader = ['manager', 'director'].includes(user?.role);
+  if (companiesOwnerUser20 !== (user?.id || '')) { companiesOwnerUser20 = user?.id || ''; companiesOwner20 = ''; }
+  box.innerHTML = `<div class="crm20-toolbar"><input id="companies20-search" type="search" placeholder="Поиск компаний: название, ИНН, дополнительно" value="${H20(companiesQuery20)}">${clientsSort20('companies20-order', companiesOrder20, [['recent', 'Сначала новые'], ['name', 'По названию'], ['deals', 'По числу сделок']])}<span id="companies20-owner-wrap"></span><span class="grow"></span><button type="button" class="primary" id="companies20-inn">＋ Найти по ИНН</button></div><div class="crm20-empty">Загружаем компании…</div>`;
+  const renderOwnerFilter20 = owners => {
+    const wrap = el20('companies20-owner-wrap'); if (!wrap) return;
+    if (!leader) { wrap.innerHTML = ''; return; }
+    const people = (owners || []).filter(p => p.id !== user.id);
+    if (companiesOwner20 && companiesOwner20 !== 'mine' && !people.some(p => p.id === companiesOwner20)) companiesOwner20 = '';
+    wrap.innerHTML = `<label class="owner-filter20"><span>Ответственный</span><select id="companies20-owner" aria-label="Фильтр по сотруднику"><option value="">${user.role === 'manager' ? 'Все сотрудники отдела' : 'Все сотрудники'}</option><option value="mine" ${companiesOwner20 === 'mine' ? 'selected' : ''}>Только мои клиенты</option>${people.map(p => `<option value="${H20(p.id)}" ${companiesOwner20 === p.id ? 'selected' : ''}>${H20([p.first_name, p.last_name].filter(Boolean).join(' '))} · ${H20(p.client_count ?? 0)}</option>`).join('')}</select></label>`;
+    el20('companies20-owner').onchange = e => { companiesOwner20 = e.target.value; load(); };
+  };
   const load = async () => {
     try {
-      const data = await api('/api/crm/companies?order=' + encodeURIComponent(companiesOrder20) + '&q=' + encodeURIComponent(companiesQuery20));
+      const ownerQuery = companiesOwner20 ? '&employee_id=' + encodeURIComponent(companiesOwner20 === 'mine' ? user.id : companiesOwner20) : '';
+      const data = await api('/api/crm/companies?order=' + encodeURIComponent(companiesOrder20) + '&q=' + encodeURIComponent(companiesQuery20) + ownerQuery);
       if (token !== undefined && token !== null && token !== crmToken20) return;
+      renderOwnerFilter20(data.owners || []);
       const rows = data.companies || [];
       const body = el20('clients20-body'); if (!body) return;
       let table = el20('companies20-table');
       body.querySelector('.crm20-empty')?.remove();
-      if (!rows.length) { if (table) table.remove(); body.insertAdjacentHTML('beforeend', '<div class="crm20-empty">Компаний пока нет. Компании появляются из лидов, взятых в работу.</div>'); return; }
-      const html = `<div class="panel table-scroll"><table class="crm20-table"><thead><tr><th>Компания</th><th>Роль</th><th>Ответственный</th><th>Создана</th><th>Сделок</th><th>Дополнительно о компании</th><th>Действия</th></tr></thead><tbody>${rows.map(co => `<tr>
+      if (!rows.length) { if (table) table.remove(); body.insertAdjacentHTML('beforeend', `<div class="crm20-empty">${leader && companiesOwner20 ? 'У выбранного сотрудника пока нет компаний в клиентской базе.' : 'Компаний пока нет. Компании появляются из лидов, взятых в работу.'}</div>`); return; }
+      const html = `<div class="panel table-scroll"><table class="crm20-table"><thead><tr><th>Компания</th><th>Роль</th><th>Ответственный</th><th>Выручка</th><th>Создана</th><th>Сделок</th><th>Дополнительно о компании</th><th>Действия</th></tr></thead><tbody>${rows.map(co => `<tr>
           <td><span class="cell20-main">${H20(co.name)}</span>${co.inn ? `<span class="cell20-sub">ИНН ${H20(co.inn)}</span>` : ''}</td>
           <td><span class="pill20 ${co.role === 'carrier' ? 'orange' : co.role === 'intermediary' ? 'blue' : 'green'}">${H20(companyRoleLabel20(co.role))}</span></td>
-          <td>${H20(co.owner || '—')}</td><td>${esc(day20(co.created_at))}</td><td>${H20(co.deal_count || 0)}</td>
+          <td>${H20(co.owner || '—')}</td>
+          <td>${co.revenue_rub != null && co.revenue_rub !== '' ? `<span class="cell20-main money20">${H20(rub20(co.revenue_rub))}</span>${co.financial_year ? `<span class="cell20-sub">${H20(co.financial_year)} · отчётность</span>` : ''}` : '<span class="muted20">Не опубликовано</span>'}</td>
+          <td>${esc(day20(co.created_at))}</td><td>${H20(co.deal_count || 0)}</td>
           <td>${H20(co.extra_info || '—')}</td>
           <td><div class="row-actions20"><button type="button" data-company-card="${H20(co.id)}">Карточка</button><button type="button" data-company-edit="${H20(co.id)}">Изменить</button></div></td></tr>`).join('')}</tbody></table></div>`;
       if (!table) { table = document.createElement('div'); table.id = 'companies20-table'; body.append(table); }
@@ -908,6 +1122,7 @@ async function drawCompanies20(token) {
   };
   el20('companies20-search').oninput = debounce20(e => { companiesQuery20 = e.target.value.trim(); load(); }, 220);
   el20('companies20-order').onchange = e => { companiesOrder20 = e.target.value; ls20.set('crm.companiesOrder', companiesOrder20); load(); };
+  const innBtn = el20('companies20-inn'); if (innBtn) innBtn.onclick = () => openInnDialog20(load);
   await load();
 }
 function editCompanyProfile20(company, after) {
@@ -966,7 +1181,7 @@ function dealCard20(d, draggable = true) {
   const clientGross = dealRateGross20(det.client_rate), carrierGross = dealRateGross20(det.carrier_rate);
   const delta = det.delta_gross ?? det.delta_net ?? (clientGross != null && carrierGross != null ? Number(clientGross) - Number(carrierGross) : null);
   const progress = Math.max(0, Math.min(100, Math.round((Number(d.step) || 0) / 12 * 100)));
-  return `<div class="dealcard20" data-deal-id="${H20(d.id)}" data-deal-rev="${H20(d.revision ?? 0)}" draggable="${draggable}">
+  return `<div class="dealcard20" data-deal-id="${H20(d.id)}" data-deal-rev="${H20(d.revision ?? 0)}" draggable="false" data-deal-drag20="${draggable ? 'true' : 'false'}">
     <div class="dc-top"><span>№${H20(d.number ?? '—')}</span><span class="pill20 ${d.fixed_at ? 'green' : ''}">${d.fixed_at ? 'Зафиксирована' : 'Черновик'}</span></div>
     <h4>${H20(d.title || 'Сделка без названия')}</h4>
     <div class="dc-party">${H20(client)} → ${H20(carrier)}</div>
@@ -1008,7 +1223,7 @@ function drawDeals20() {
   board.querySelectorAll('.dealcard20').forEach(card => card.addEventListener('click', () => { if (card.dataset.suppressClick20) return; openDeal20(card.dataset.dealId); }));
 }
 function wireDealDnD20(board) {
-  board.querySelectorAll('.dealcard20[draggable="true"]').forEach(card => {
+  board.querySelectorAll('.dealcard20[data-deal-drag20="true"]').forEach(card => {
     attachPointerDrag20(card, {
       targetSel: '[data-deal-stage]',
       getPayload: () => {
@@ -1573,10 +1788,28 @@ const SERVICE_LABELS20 = {
   cargo: 'Cargo.RUN', scales: 'Весы и Платон', clock: 'Время регионов', tracking: '1Track', pdf: 'PDF',
   optimus: 'Оптимус МТС'
 };
-function serviceKeys20(kind) {
+function svcPrefsKey20(kind) { return 'svc20.prefs.' + kind + '.' + (user?.id || 'anon'); }
+function readSvcPrefs20(kind) {
+  const saved = ls20.get(svcPrefsKey20(kind), null) || {};
+  return {
+    order: Array.isArray(saved.order) ? saved.order.filter(k => typeof k === 'string') : [],
+    hidden: Array.isArray(saved.hidden) ? saved.hidden.filter(k => typeof k === 'string') : []
+  };
+}
+function writeSvcPrefs20(kind, prefs) { ls20.set(svcPrefsKey20(kind), { order: [...new Set(prefs.order || [])], hidden: [...new Set(prefs.hidden || [])] }); }
+function serviceAllKeys20(kind) {
   const base = SERVICE_TABS20[kind] || [];
   const extra = kind === 'tools' ? Object.keys(services).filter(k => k.startsWith('personal:')) : [];
   return [...base, ...extra].filter(k => services[k]);
+}
+function serviceKeys20(kind) {
+  const all = serviceAllKeys20(kind);
+  const prefs = readSvcPrefs20(kind);
+  const hidden = new Set(prefs.hidden);
+  const rank = key => { const i = prefs.order.indexOf(key); return i < 0 ? prefs.order.length + all.indexOf(key) : i; };
+  const visible = all.filter(k => !hidden.has(k)).sort((a, b) => rank(a) - rank(b));
+  if (!visible.length && all.length) { writeSvcPrefs20(kind, { order: all, hidden: [] }); return all; }
+  return visible;
 }
 function serviceName20(key) {
   if (SERVICE_LABELS20[key]) return SERVICE_LABELS20[key];
@@ -1586,20 +1819,97 @@ function hideMainSections20() {
   for (const node of mainEl20.children) if (node.tagName === 'SECTION') node.hidden = true;
   for (const id of ['job', 'search-controls', 'preset-bar', 'fleet-filters15', 'inn-search16']) { const node = el20(id); if (node) node.hidden = true; }
 }
-function renderServiceTabs20(kind) {
-  const keys = serviceKeys20(kind);
-  const holder = el20('service-switcher');
-  try { if (typeof rateHistoryButton !== 'undefined' && rateHistoryButton) rateHistoryButton.hidden = kind !== 'rates'; } catch { /* optional */ }
-  if (!holder) return keys;
-  holder.className = 'svc20-tabs'; holder.setAttribute('role', 'tablist');
-  holder.innerHTML = keys.map(key => `<button type="button" class="svc20-tab${key === service ? ' active20' : ''}" role="tab" aria-selected="${key === service}" data-svc20="${H20(key)}">${H20(serviceName20(key))}</button>`).join('');
-  holder.querySelectorAll('[data-svc20]').forEach(b => b.onclick = () => {
-    const key = b.dataset.svc20;
+function attachServiceItem20(holder, item, kind) {
+  const key = item.dataset.svcKey;
+  let drag = null;
+  const move = ev => {
+    if (!drag || drag.id !== ev.pointerId) return;
+    if (!drag.moved) {
+      if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 6) return;
+      drag.moved = true;
+      item.classList.add('svc20-dragging'); holder.classList.add('svc20-reordering');
+      document.body.classList.add('svc20-dragging-body');
+    }
+    ev.preventDefault();
+    const siblings = [...holder.querySelectorAll('.svc20-tabitem:not(.svc20-dragging)')];
+    let before = null;
+    for (const sib of siblings) {
+      const r = sib.getBoundingClientRect();
+      if (ev.clientX < r.left + r.width / 2) { before = sib; break; }
+    }
+    if (before) {
+      if (item.nextElementSibling !== before) holder.insertBefore(item, before);
+    } else {
+      const last = siblings[siblings.length - 1];
+      if (last && item.previousElementSibling !== last) holder.insertBefore(item, last.nextElementSibling);
+    }
+    const hr = holder.getBoundingClientRect();
+    if (ev.clientX < hr.left + 44) holder.scrollLeft -= 14;
+    else if (ev.clientX > hr.right - 44) holder.scrollLeft += 14;
+  };
+  const finish = ev => {
+    if (!drag || (ev && drag.id !== ev.pointerId)) return;
+    const moved = drag.moved; drag = null;
+    document.removeEventListener('pointermove', move, true);
+    document.removeEventListener('pointerup', finish, true);
+    document.removeEventListener('pointercancel', finish, true);
+    item.classList.remove('svc20-dragging'); holder.classList.remove('svc20-reordering'); document.body.classList.remove('svc20-dragging-body');
+    if (!moved) return;
+    item.dataset.dragged20 = '1';
+    setTimeout(() => { delete item.dataset.dragged20; }, 140);
+    const order = [...holder.querySelectorAll('.svc20-tabitem')].map(el => el.dataset.svcKey);
+    const prefs = readSvcPrefs20(kind);
+    writeSvcPrefs20(kind, { order: [...order, ...prefs.order.filter(k => !order.includes(k))], hidden: prefs.hidden });
+  };
+  item.onpointerdown = ev => {
+    if (ev.button !== 0 || ev.pointerType === 'touch' || ev.target.closest('.svc20-x')) return;
+    if (drag) finish();
+    drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false };
+    document.addEventListener('pointermove', move, true);
+    document.addEventListener('pointerup', finish, true);
+    document.addEventListener('pointercancel', finish, true);
+  };
+  item.onclick = ev => {
+    if (ev.target.closest('.svc20-x')) return;
+    if (item.dataset.dragged20) { ev.preventDefault(); delete item.dataset.dragged20; return; }
     if (key === service) { mountService20(); return; }
     service = key; serviceTab20[kind] = key; ls20.set('svc.' + kind, key);
     renderServiceTabs20(kind);
     mountService20();
-  });
+  };
+  item.querySelector('.svc20-x').onclick = ev => {
+    ev.preventDefault(); ev.stopPropagation();
+    confirmRemoveService20(kind, key);
+  };
+}
+function renderServiceTabs20(kind) {
+  const keys = serviceKeys20(kind);
+  if (!keys.includes(service)) service = keys[0];
+  const holder = el20('service-switcher');
+  try { if (typeof rateHistoryButton !== 'undefined' && rateHistoryButton) rateHistoryButton.hidden = kind !== 'rates'; } catch { /* optional */ }
+  if (!holder) return keys;
+  const prefs = readSvcPrefs20(kind);
+  const hiddenCount = serviceAllKeys20(kind).filter(k => prefs.hidden.includes(k) && !keys.includes(k)).length;
+  holder.className = 'svc20-tabs'; holder.setAttribute('role', 'tablist');
+  holder.innerHTML = keys.map(key => {
+    const active = key === service;
+    const name = serviceName20(key);
+    return `<div class="svc20-tabitem${active ? ' active20' : ''}" data-svc-key="${H20(key)}" draggable="false"><button type="button" class="svc20-tab${active ? ' active20' : ''}" role="tab" aria-selected="${active}" data-svc20="${H20(key)}" title="Потяните, чтобы переместить">${H20(name)}</button><button type="button" class="svc20-x" data-svc-del20="${H20(key)}" title="Убрать сервис" aria-label="Убрать сервис «${H20(name)}»">×</button></div>`;
+  }).join('');
+  holder.querySelectorAll('.svc20-tabitem').forEach(item => attachServiceItem20(holder, item, kind));
+  if (hiddenCount) {
+    holder.classList.add('svc20-has-restore');
+    const restore = document.createElement('button');
+    restore.type = 'button'; restore.className = 'svc20-tab svc20-restore';
+    restore.textContent = `↺ Вернуть убранные · ${hiddenCount}`;
+    restore.title = 'Вернуть убранные встроенные сервисы';
+    restore.onclick = () => {
+      const current = readSvcPrefs20(kind);
+      writeSvcPrefs20(kind, { order: current.order, hidden: [] });
+      renderServiceTabs20(kind);
+    };
+    holder.append(restore);
+  }
   if (kind === 'tools') {
     const manage = document.createElement('button');
     manage.type = 'button'; manage.className = 'svc20-tab svc20-manage'; manage.textContent = '+ Мой сервис';
@@ -1610,6 +1920,48 @@ function renderServiceTabs20(kind) {
     holder.append(manage);
   }
   return keys;
+}
+function confirmRemoveService20(kind, key) {
+  const name = serviceName20(key);
+  const personal = key.startsWith('personal:');
+  openEditor('Убрать сервис', `<p>Убрать «${H20(name)}» из вкладок?</p><p class="muted20">${personal ? 'Личный сервис будет удалён из вашего списка сервисов.' : 'Встроенный сервис скроется только у вас. Его можно вернуть кнопкой «Вернуть убранные».'}</p>`, async () => {
+    return async () => { await removeServiceTab20(kind, key); };
+  });
+  const save = el20('save-editor');
+  if (save) save.textContent = 'Убрать';
+}
+async function removeServiceTab20(kind, key) {
+  const keys = serviceKeys20(kind);
+  if (keys.length <= 1) { notice('Должен остаться хотя бы один сервис', true); return; }
+  const name = serviceName20(key);
+  if (key.startsWith('personal:')) {
+    try {
+      if (typeof personal20 === 'undefined' || !personal20) { if (typeof loadPersonal20 === 'function') await loadPersonal20(); }
+      if (!personal20) throw new Error('Личные сервисы недоступны');
+      const value = structuredClone(personal20);
+      value.preferences.services = (value.preferences.services || []).filter(s => 'personal:' + s.id !== key);
+      await savePersonal20(value);
+    } catch (error) { noticeError20(error); return; }
+  } else {
+    const prefs = readSvcPrefs20(kind);
+    writeSvcPrefs20(kind, { order: prefs.order, hidden: [...prefs.hidden, key] });
+  }
+  const remaining = serviceKeys20(kind);
+  if (!remaining.includes(service)) {
+    service = remaining[0]; serviceTab20[kind] = service; ls20.set('svc.' + kind, service);
+  }
+  renderServiceTabs20(kind);
+  notice(`Сервис «${name}» убран`);
+  await mountService20();
+}
+function refreshServices20(newKey) {
+  if (!['rates', 'tools'].includes(view)) return;
+  const kind = view;
+  const keys = serviceKeys20(kind);
+  if (newKey && keys.includes(newKey)) { service = newKey; serviceTab20[kind] = newKey; ls20.set('svc.' + kind, newKey); }
+  else if (!keys.includes(service)) { service = keys[0]; serviceTab20[kind] = service; ls20.set('svc.' + kind, service); }
+  renderServiceTabs20(kind);
+  mountService20().catch(() => {});
 }
 async function mountService20() {
   if (!user || !['rates', 'tools'].includes(view) || dialogOpen) return;
@@ -1793,6 +2145,7 @@ if (typeof loadPersonal20 === 'function') {
     }
     return result;
   };
+  if (user) loadPersonal20().catch(() => {});
 }
 if (window.NexDeal) {
   window.NexDeal.open = async id => { await showCrmPage20('deals'); await openDeal20(id); };
