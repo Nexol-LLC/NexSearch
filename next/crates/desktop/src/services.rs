@@ -85,12 +85,24 @@ pub(crate) async fn show_url(
         view.show().map_err(|_| "Не удалось показать сервис")?;
     } else {
         let window = app.get_window("main").ok_or("Главное окно недоступно")?;
+        // Popups are not supported in embedded service views (MTS Optimus, for
+        // example, opens its login with target="_blank"), so follow the link in
+        // the same child webview instead of dropping the click.
+        let app_for_new_window = app.clone();
+        let own_label = target_label.to_owned();
         let builder = tauri::webview::WebviewBuilder::new(
             target_label.to_owned(),
             tauri::WebviewUrl::External(url),
         )
         .on_navigation(|url| matches!(url.scheme(), "https" | "http"))
-        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+        .on_new_window(move |url, _| {
+            if matches!(url.scheme(), "https" | "http")
+                && let Some(view) = app_for_new_window.get_webview(&own_label)
+            {
+                let _ = view.navigate(url);
+            }
+            tauri::webview::NewWindowResponse::Deny
+        });
         window
             .add_child(
                 builder,

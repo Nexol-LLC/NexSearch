@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub const FIXED_STAGE: &str = "Новый/Неразобранное";
+pub const DEFAULT_STAGES: [&str; 3] = ["Целевой", "В работе", "На рассылку"];
 pub const STEP_NAMES: [&str; 12] = [
     "Документы перевозчика",
     "Проверка СБ ТЛК",
@@ -167,13 +168,12 @@ async fn move_lead(c: &RequestContext<'_>, company: Uuid) -> Result<Value> {
             .bind(company)
             .fetch_optional(&mut *tx)
             .await?;
-    if let Some(owner) = owner
-        && owner != c.actor.id
-        && !c.actor.leader()
-    {
-        return Err(ApiError::denied(
-            "Изменять контакты и статус может ответственный сотрудник",
-        ));
+    if let Some(owner) = owner {
+        if owner != c.actor.id && !c.actor.leader() {
+            return Err(ApiError::denied(
+                "Изменять контакты и статус может ответственный сотрудник",
+            ));
+        }
     }
     let effective = owner.unwrap_or(c.actor.id);
     if owner.is_none() {
@@ -428,9 +428,23 @@ async fn list_companies(c: &RequestContext<'_>) -> Result<Value> {
     };
     let all = c.actor.leader();
     let mut tx = db::transaction(&c.host.pool, Some(c.actor), false).await?;
+    let filter = c
+        .query
+        .get("employee_id")
+        .filter(|v| !v.is_empty())
+        .map(|v| path_id(v))
+        .transpose()?;
+    if let Some(target) = filter {
+        let person = db::employee(&mut tx, target).await?;
+        if !c.actor.manages(&person) {
+            return Err(ApiError::missing());
+        }
+    }
     let rows: Vec<Value> = sqlx::query_scalar(&format!(
         "SELECT to_jsonb(t) FROM (
            SELECT co.id,co.name,co.inn,co.role,co.extra_info,co.created_at,
+             co.payload#>>'{{financial,revenue_rub}}' AS revenue_rub,
+             co.payload#>>'{{financial,year}}' AS financial_year,
              cl.employee_id AS owner_id,concat_ws(' ',e.first_name,e.last_name) AS owner,
              l.status AS lead_status,l.stage AS lead_stage,
              (SELECT count(*) FROM deals d WHERE d.company_id=co.id) AS deal_count
@@ -440,15 +454,35 @@ async fn list_companies(c: &RequestContext<'_>) -> Result<Value> {
            JOIN employees e ON e.id=cl.employee_id
            WHERE cl.active AND ($1::bool OR cl.employee_id=$2)
              AND ($3='' OR strpos(lower(concat_ws(' ',co.name,co.inn)),lower($3))>0 OR strpos(coalesce(co.extra_info,''),lower($3))>0)
+             AND ($4::uuid IS NULL OR cl.employee_id=$4)
            ORDER BY {sort} LIMIT 1000) t"
     ))
     .bind(all)
     .bind(c.actor.id)
     .bind(&q)
+    .bind(filter)
     .fetch_all(&mut *tx)
     .await?;
+    let owners: Vec<Value> = if all {
+        sqlx::query_scalar(
+            "SELECT to_jsonb(r) FROM (
+               SELECT e.id,e.first_name,e.last_name,count(cl.company_id) AS client_count
+               FROM employee_clients cl JOIN employees e ON e.id=cl.employee_id
+               WHERE cl.active AND (e.id=$1::uuid OR $2='director'
+                 OR ($2='manager' AND e.role='logist' AND e.department=$3))
+               GROUP BY e.id,e.first_name,e.last_name
+               ORDER BY lower(e.last_name),lower(e.first_name)) r",
+        )
+        .bind(c.actor.id)
+        .bind(&c.actor.role)
+        .bind(&c.actor.department)
+        .fetch_all(&mut *tx)
+        .await?
+    } else {
+        vec![]
+    };
     tx.commit().await?;
-    Ok(json!({"companies":rows}))
+    Ok(json!({"companies":rows,"owners":owners}))
 }
 
 async fn update_company(c: &RequestContext<'_>, company: Uuid) -> Result<Value> {
@@ -699,12 +733,12 @@ async fn save_step(c: &RequestContext<'_>, deal_id: Uuid, n: i16) -> Result<Valu
             "Приватная заметка и документы шага доступны только автору",
         ));
     }
-    if let Some(rev) = b.get("revision").and_then(Value::as_i64)
-        && row["revision"].as_i64() != Some(rev)
-    {
-        return Err(ApiError::conflict(
-            "Шаг изменён в другом окне. Обновите сделку.",
-        ));
+    if let Some(rev) = b.get("revision").and_then(Value::as_i64) {
+        if row["revision"].as_i64() != Some(rev) {
+            return Err(ApiError::conflict(
+                "Шаг изменён в другом окне. Обновите сделку.",
+            ));
+        }
     }
     let note = if b.get("note").is_some() {
         db::text(b, "note", 5000, false)?
