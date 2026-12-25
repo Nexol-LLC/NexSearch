@@ -73,12 +73,14 @@ jobs:
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             role: HostUbuntu
-          - os: macos-15
-            target: aarch64-apple-darwin
-            role: MacArm
-          - os: macos-15
-            target: x86_64-apple-darwin
-            role: MacIntel
+          # macOS temporarily disabled (25.12): Windows-only release. Restore the two
+          # macos-15 rows and mac_universal steps when macOS employees return.
+          # - os: macos-15
+          #   target: aarch64-apple-darwin
+          #   role: MacArm
+          # - os: macos-15
+          #   target: x86_64-apple-darwin
+          #   role: MacIntel
     runs-on: ${{ matrix.os }}
     env:
       MACOSX_DEPLOYMENT_TARGET: '12.0'
@@ -123,7 +125,7 @@ jobs:
           retention-days: 14
   mac_universal:
     needs: binaries
-    if: ${{ !inputs.reuse_run }}
+    if: ${{ false }}  # macOS temporarily disabled (25.12); restore with the matrix rows
     runs-on: macos-15
     steps:
       - uses: actions/download-artifact@v4
@@ -185,7 +187,7 @@ jobs:
         run: sudo journalctl -u nexsearch -n 100 --no-pager
   packages:
     needs: [policy, binaries, mac_universal, ubuntu_transition]
-    if: ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' && needs.policy.outputs.enabled == 'true' && needs.ubuntu_transition.result == 'success' && (inputs.reuse_run || (needs.binaries.result == 'success' && needs.mac_universal.result == 'success')) }}
+    if: ${{ always() && !cancelled() && github.event_name == 'workflow_dispatch' && needs.policy.outputs.enabled == 'true' && needs.ubuntu_transition.result == 'success' && (inputs.reuse_run || (needs.binaries.result == 'success' && (needs.mac_universal.result == 'success' || needs.mac_universal.result == 'skipped'))) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
