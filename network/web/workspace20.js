@@ -33,7 +33,9 @@ async function openPersonalService20(){
   const value=structuredClone(personal20);
   value.preferences.services.push({id:crypto.randomUUID(),name:val('#quick-service-name20').trim(),url:val('#quick-service-url20').trim()});
   await savePersonal20(value);
-  if(view==='tools')buildServices();
+  const added=value.preferences.services[value.preferences.services.length-1];
+  if(view==='tools'&&typeof refreshServices20==='function')refreshServices20(added?'personal:'+added.id:undefined);
+  else if(view==='tools')buildServices();
  });
  $('#editor').classList.add('service-add-dialog20');
  $('#save-editor').textContent='Добавить';

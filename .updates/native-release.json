@@ -1,7 +1,15 @@
 {
   "version": "2.0.0",
-  "source_commit": "8a7f22f475ed4f4686a4ed83c59fa63f7f2ee576",
+  "source_commit": "4a6f71ac884abe743afab7d05f5b70b47441429e",
   "packages": {
+    "employee-mac-local.zip": {
+      "role": "EmployeeMac",
+      "runtime": "rust"
+    },
+    "employee-mac.zip": {
+      "role": "EmployeeMac",
+      "runtime": "rust"
+    },
     "employee-windows-local.zip": {
       "role": "EmployeeWindows",
       "runtime": "rust"

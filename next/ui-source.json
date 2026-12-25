@@ -1,104 +1,13 @@
 {
   "baseline_version": "1.6.7",
-  "reference_commit": "7a5e7e6c5a14b3e2d232a725be3f1a383b600de3",
+  "reference_commit": "f94449ff59fb076366750843b5cf8e8d196bf7f1",
   "source": "current working tree; confirmed mail fixes included",
   "files": [
-    {
-      "source": "network/web/rust_bridge.js",
-      "destination": "assets/rust_bridge.js",
-      "source_sha256": "be38611fbd833ac78958302055c043d7432e812b7a065938a67926260fcedd66",
-      "sha256": "be38611fbd833ac78958302055c043d7432e812b7a065938a67926260fcedd66",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/app.js",
-      "destination": "assets/app.js",
-      "source_sha256": "94f6196b46f3c0c8036ca3069bf9477e5bfc94a42811b92a1d563b448b27140f",
-      "sha256": "94f6196b46f3c0c8036ca3069bf9477e5bfc94a42811b92a1d563b448b27140f",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/app13.js",
-      "destination": "assets/app13.js",
-      "source_sha256": "9f4c1579b05f15ca5186551e709ce6176a783f0c5b2fc1680356ed56057b975a",
-      "sha256": "9f4c1579b05f15ca5186551e709ce6176a783f0c5b2fc1680356ed56057b975a",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/appearance.css",
-      "destination": "assets/appearance.css",
-      "source_sha256": "3465956cdb8c3c097021442c7a7f9502c7da734027b1e90f2edd4f2678e4d98e",
-      "sha256": "3465956cdb8c3c097021442c7a7f9502c7da734027b1e90f2edd4f2678e4d98e",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/appearance.js",
-      "destination": "assets/appearance.js",
-      "source_sha256": "24720465d1c63ebedca18cdc68befeb682373dfbe7c7ddd0e7996fa99f0108ca",
-      "sha256": "24720465d1c63ebedca18cdc68befeb682373dfbe7c7ddd0e7996fa99f0108ca",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/appearance_boot.js",
-      "destination": "assets/appearance_boot.js",
-      "source_sha256": "c159647b3306d0aa4a10f037e5f3983629d23768a29370e580697e107f97ec20",
-      "sha256": "c159647b3306d0aa4a10f037e5f3983629d23768a29370e580697e107f97ec20",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/assets/logo.png",
-      "destination": "assets/assets/logo.png",
-      "source_sha256": "9066b813d0039d1ed1303b0599c5249464ba2d1e125714e2b741359ac174b4b2",
-      "sha256": "9066b813d0039d1ed1303b0599c5249464ba2d1e125714e2b741359ac174b4b2",
-      "adaptation": null
-    },
     {
       "source": "network/web/assistant_workspace.js",
       "destination": "assets/assistant_workspace.js",
       "source_sha256": "aadb27677e22f9d2228d9e37512e4ba20ebbf5a14f8880eed3594c5299c70364",
       "sha256": "aadb27677e22f9d2228d9e37512e4ba20ebbf5a14f8880eed3594c5299c70364",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/crm20.css",
-      "destination": "assets/crm20.css",
-      "source_sha256": "a3e821d8065ee9972f83a6428950e41eed1b148bdac1f1ec05750e350e12c11e",
-      "sha256": "a3e821d8065ee9972f83a6428950e41eed1b148bdac1f1ec05750e350e12c11e",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/crm20.js",
-      "destination": "assets/crm20.js",
-      "source_sha256": "d4342c1f60802e911631cfc12e30e4648af12202d38f2a43aa96ce7bb8ee193a",
-      "sha256": "d4342c1f60802e911631cfc12e30e4648af12202d38f2a43aa96ce7bb8ee193a",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/customer_workspace.css",
-      "destination": "assets/customer_workspace.css",
-      "source_sha256": "33133d42f3087deed8c1ecb5a7631f826eaba0bb605fb4055d507a0d6620d764",
-      "sha256": "33133d42f3087deed8c1ecb5a7631f826eaba0bb605fb4055d507a0d6620d764",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/customer_workspace.js",
-      "destination": "assets/customer_workspace.js",
-      "source_sha256": "928dcf925acea3c27b709b20b44df334b5110dcd25afecd2aa4f854511b2fdb0",
-      "sha256": "928dcf925acea3c27b709b20b44df334b5110dcd25afecd2aa4f854511b2fdb0",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/d3-geo.min.js",
-      "destination": "assets/d3-geo.min.js",
-      "source_sha256": "1ea4c9608d0998f6468df3ab313c473bebbe81ba2c542a456b49db90e3672f89",
-      "sha256": "1ea4c9608d0998f6468df3ab313c473bebbe81ba2c542a456b49db90e3672f89",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/d3.min.js",
-      "destination": "assets/d3.min.js",
-      "source_sha256": "912111098ea99503a6f4967361d2bbdc9dbf58cf9c678c8e27e5b02d1a07f0c1",
-      "sha256": "912111098ea99503a6f4967361d2bbdc9dbf58cf9c678c8e27e5b02d1a07f0c1",
       "adaptation": null
     },
     {
@@ -137,283 +46,31 @@
       "adaptation": null
     },
     {
-      "source": "network/web/downloads16.js",
-      "destination": "assets/downloads16.js",
-      "source_sha256": "aaf4a171e7f1209fef53c7d87eaae2db749f852e2072a3889b95b966e23dbc95",
-      "sha256": "aaf4a171e7f1209fef53c7d87eaae2db749f852e2072a3889b95b966e23dbc95",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/index.html",
-      "destination": "index.html",
-      "source_sha256": "7ef1074bcfb2c2ce18ed3d5ed69f45f497add654e92a2ae95e65debfe9ca512b",
-      "sha256": "5986c2f8f2d49c9f35ca77e04e5d91716058ff34fd2438683aca4412bb7e415e",
-      "adaptation": "Rust bridge and separate 2.0 additions; original scripts and styles retained"
-    },
-    {
-      "source": "network/web/index13.html",
-      "destination": "assets/index13.html",
-      "source_sha256": "db805b4a9b2dbfc0b59c8599d0c554f6195555c175a2a0ccb62e48e96c43aac7",
-      "sha256": "db805b4a9b2dbfc0b59c8599d0c554f6195555c175a2a0ccb62e48e96c43aac7",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/internet166.css",
-      "destination": "assets/internet166.css",
-      "source_sha256": "b7ad0cb8b98f7e1d03aab9e91cd4f07c926c09d3c957891650611e8452240b0f",
-      "sha256": "b7ad0cb8b98f7e1d03aab9e91cd4f07c926c09d3c957891650611e8452240b0f",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/internet166.js",
-      "destination": "assets/internet166.js",
-      "source_sha256": "02a206d0ba102644a532de46f107dba536d4a9dc6ee24ff0c4f726d256c2b980",
-      "sha256": "02a206d0ba102644a532de46f107dba536d4a9dc6ee24ff0c4f726d256c2b980",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/mail163.css",
-      "destination": "assets/mail163.css",
-      "source_sha256": "c84656244a09fce632d3bc2891d44ac367d19965278d8682a6c5d260357f5b98",
-      "sha256": "c84656244a09fce632d3bc2891d44ac367d19965278d8682a6c5d260357f5b98",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/mail163.js",
-      "destination": "assets/mail163.js",
-      "source_sha256": "0a1b2a6d120d4419f8406a468d79b65294f5aa034bc17092983ee98047470d60",
-      "sha256": "0a1b2a6d120d4419f8406a468d79b65294f5aa034bc17092983ee98047470d60",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/mail_workspace16.css",
-      "destination": "assets/mail_workspace16.css",
-      "source_sha256": "014fccedf68cfbdb1276cd3d14f9cd5529076b0da737b9f8a6df24bf8c3824d3",
-      "sha256": "014fccedf68cfbdb1276cd3d14f9cd5529076b0da737b9f8a6df24bf8c3824d3",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/mail_workspace16.js",
-      "destination": "assets/mail_workspace16.js",
-      "source_sha256": "dd82f9d5ce0ee965b415734ef70b50d3827d7e46e53ef0683fcf67d5101fe240",
-      "sha256": "dd82f9d5ce0ee965b415734ef70b50d3827d7e46e53ef0683fcf67d5101fe240",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/russia_cities.json",
-      "destination": "assets/russia_cities.json",
-      "source_sha256": "3e1c797d870aa0a32a8fb31b4a8b3bff967b6207674b1bfb7023e44ecd12256e",
-      "sha256": "3e1c797d870aa0a32a8fb31b4a8b3bff967b6207674b1bfb7023e44ecd12256e",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/russia_tz.geo.json",
-      "destination": "assets/russia_tz.geo.json",
-      "source_sha256": "182ba305913ebcf370df09069337cc3f737cff1c5430cbb421089052ca6d2958",
-      "sha256": "182ba305913ebcf370df09069337cc3f737cff1c5430cbb421089052ca6d2958",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/server_access.js",
-      "destination": "assets/server_access.js",
-      "source_sha256": "baf6ce304202f29a4ccde58cd18e15e0ea0fc9f420957d8302803673bb79bc3e",
-      "sha256": "baf6ce304202f29a4ccde58cd18e15e0ea0fc9f420957d8302803673bb79bc3e",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/services14.js",
-      "destination": "assets/services14.js",
-      "source_sha256": "8eca0be5e6b33f5796125c8e4766297a9494b11004009c55c0ea3cf42903ba42",
-      "sha256": "8eca0be5e6b33f5796125c8e4766297a9494b11004009c55c0ea3cf42903ba42",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/settings_hosted.js",
-      "destination": "assets/settings_hosted.js",
-      "source_sha256": "e59fb68e2d8c4b150dd78c8d7d87c81d9b4636beff514df71c95f9ae9be4d7d4",
-      "sha256": "e59fb68e2d8c4b150dd78c8d7d87c81d9b4636beff514df71c95f9ae9be4d7d4",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/styles.css",
-      "destination": "assets/styles.css",
-      "source_sha256": "e4b5a9ad0385c95465fa5c91d50da358194146757ba86fe0a0eba0c577793031",
-      "sha256": "e4b5a9ad0385c95465fa5c91d50da358194146757ba86fe0a0eba0c577793031",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/styles13.css",
-      "destination": "assets/styles13.css",
-      "source_sha256": "01574081acf602af907c6fb58e2dc45ba88953616c553e97312dc17d831acad8",
-      "sha256": "01574081acf602af907c6fb58e2dc45ba88953616c553e97312dc17d831acad8",
-      "adaptation": null
-    },
-    {
       "source": "network/web/task_workspace.css",
       "destination": "assets/task_workspace.css",
-      "source_sha256": "6f229a2c3af8f442459138c379d34f7ede5da1852e873250c5325a559152ed46",
-      "sha256": "6f229a2c3af8f442459138c379d34f7ede5da1852e873250c5325a559152ed46",
+      "source_sha256": "30eae4e696a14326a798b1979f0cb5bea393974e16e9b95866ab719cf8e1df21",
+      "sha256": "30eae4e696a14326a798b1979f0cb5bea393974e16e9b95866ab719cf8e1df21",
       "adaptation": null
     },
     {
       "source": "network/web/task_workspace.js",
       "destination": "assets/task_workspace.js",
-      "source_sha256": "c48593be9fd7048d6e073a3a2811c42d3856e4f93c3928acd8158afd5b378280",
-      "sha256": "c48593be9fd7048d6e073a3a2811c42d3856e4f93c3928acd8158afd5b378280",
+      "source_sha256": "fbb58d8fa3bb080ee4b5e743bc7c7fa44fe116b9061bbc82fd7876b0106f680c",
+      "sha256": "fbb58d8fa3bb080ee4b5e743bc7c7fa44fe116b9061bbc82fd7876b0106f680c",
       "adaptation": null
     },
     {
       "source": "network/web/today_brief.css",
       "destination": "assets/today_brief.css",
-      "source_sha256": "005431e9286e663fceaca5e710110caec5f624e60f79c47406fd1a75c8663a2e",
-      "sha256": "005431e9286e663fceaca5e710110caec5f624e60f79c47406fd1a75c8663a2e",
+      "source_sha256": "677aa51ae68cc5629fae8afcc66fdfc3d66b8aa7f527c2b5c2a1c6e967adfe43",
+      "sha256": "677aa51ae68cc5629fae8afcc66fdfc3d66b8aa7f527c2b5c2a1c6e967adfe43",
       "adaptation": null
     },
     {
       "source": "network/web/today_brief.js",
       "destination": "assets/today_brief.js",
-      "source_sha256": "5ae1a985f4141c54050c03fb8e9a17980ae90913bdf1887967c90c0eadb5aa3b",
-      "sha256": "5ae1a985f4141c54050c03fb8e9a17980ae90913bdf1887967c90c0eadb5aa3b",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/tzmap20.js",
-      "destination": "assets/tzmap20.js",
-      "source_sha256": "1c31c257f07dc1fb16f73455a628e2f65b1e914666b31f2e719807418f2cb8f4",
-      "sha256": "1c31c257f07dc1fb16f73455a628e2f65b1e914666b31f2e719807418f2cb8f4",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/vpn16.css",
-      "destination": "assets/vpn16.css",
-      "source_sha256": "21ec7d164adae43d7bc9c11568c2f52b4956c826674b547e6bacc1ce4c101b60",
-      "sha256": "21ec7d164adae43d7bc9c11568c2f52b4956c826674b547e6bacc1ce4c101b60",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/vpn16.js",
-      "destination": "assets/vpn16.js",
-      "source_sha256": "375c1caaf3a97e604067886a2c11902f36e84789994f7230bf66a49c5b9a0774",
-      "sha256": "375c1caaf3a97e604067886a2c11902f36e84789994f7230bf66a49c5b9a0774",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace14.css",
-      "destination": "assets/workspace14.css",
-      "source_sha256": "d1ff9d82e1ef11b1d0cc042cb1818f99ed8a883184722a9667cd6bfda27eaaf3",
-      "sha256": "d1ff9d82e1ef11b1d0cc042cb1818f99ed8a883184722a9667cd6bfda27eaaf3",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace14.js",
-      "destination": "assets/workspace14.js",
-      "source_sha256": "7214b9e1eff61f11294ef86118e98a53bffc4c3f4ca437ad3bba5d78fa81696c",
-      "sha256": "7214b9e1eff61f11294ef86118e98a53bffc4c3f4ca437ad3bba5d78fa81696c",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace15.css",
-      "destination": "assets/workspace15.css",
-      "source_sha256": "b0089713e437c54c023670af04d39072e5c61dd35f03237582d9302544298ae5",
-      "sha256": "b0089713e437c54c023670af04d39072e5c61dd35f03237582d9302544298ae5",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace15.js",
-      "destination": "assets/workspace15.js",
-      "source_sha256": "dab1a26f2f74190741b2f4c445e190d2559f47a635b63c40b376122267bafa36",
-      "sha256": "dab1a26f2f74190741b2f4c445e190d2559f47a635b63c40b376122267bafa36",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace151.css",
-      "destination": "assets/workspace151.css",
-      "source_sha256": "64974b6666397d8c814ac9b6e8e7a365e0577052a264711ab033e64e8bcef7bb",
-      "sha256": "64974b6666397d8c814ac9b6e8e7a365e0577052a264711ab033e64e8bcef7bb",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace151.js",
-      "destination": "assets/workspace151.js",
-      "source_sha256": "3bde6563869e2c2cb9108b34986035604e70ef2f911bc3675400cd4648c1fdb1",
-      "sha256": "3bde6563869e2c2cb9108b34986035604e70ef2f911bc3675400cd4648c1fdb1",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace16.css",
-      "destination": "assets/workspace16.css",
-      "source_sha256": "98ed2462ef03cd642d5478205e0227dec5465b8eef09a982f5b619f0216a4dac",
-      "sha256": "98ed2462ef03cd642d5478205e0227dec5465b8eef09a982f5b619f0216a4dac",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace16.js",
-      "destination": "assets/workspace16.js",
-      "source_sha256": "525ae3bc39ba40cdbc89ba4a426ccf1d059940647ee3b1a71de28712ecc7e2df",
-      "sha256": "525ae3bc39ba40cdbc89ba4a426ccf1d059940647ee3b1a71de28712ecc7e2df",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace164.css",
-      "destination": "assets/workspace164.css",
-      "source_sha256": "969a0e4817b631cb516700c38c8eb789b88dd015148dcccb27acfe5ebdbe2704",
-      "sha256": "969a0e4817b631cb516700c38c8eb789b88dd015148dcccb27acfe5ebdbe2704",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace164.js",
-      "destination": "assets/workspace164.js",
-      "source_sha256": "bce999365d0d265d5f6db22d3d1be81dcf459b1ed6869ba242ebb32c15d8d0db",
-      "sha256": "bce999365d0d265d5f6db22d3d1be81dcf459b1ed6869ba242ebb32c15d8d0db",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace165.css",
-      "destination": "assets/workspace165.css",
-      "source_sha256": "ad144dc39d5cdaf26cf6f201d5a8d0446ab4f6b97f0ae86855d6c752fbd342cc",
-      "sha256": "ad144dc39d5cdaf26cf6f201d5a8d0446ab4f6b97f0ae86855d6c752fbd342cc",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace165.js",
-      "destination": "assets/workspace165.js",
-      "source_sha256": "4bae6580fef21189282025c9ff49988424561646c2442ee988b482247279c9ad",
-      "sha256": "4bae6580fef21189282025c9ff49988424561646c2442ee988b482247279c9ad",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace167.css",
-      "destination": "assets/workspace167.css",
-      "source_sha256": "3b101c9f072640c8641b2a56db9e11b3bcee41de732e1d8af8c574f1d59b9127",
-      "sha256": "3b101c9f072640c8641b2a56db9e11b3bcee41de732e1d8af8c574f1d59b9127",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace167.js",
-      "destination": "assets/workspace167.js",
-      "source_sha256": "8872831be5584314742329018a99ac5f635f39d7fd9ee44ea86f60d71529ab95",
-      "sha256": "8872831be5584314742329018a99ac5f635f39d7fd9ee44ea86f60d71529ab95",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace20.css",
-      "destination": "assets/workspace20.css",
-      "source_sha256": "e75401b28abd89450b5ae73e44248e21a5b92fc683213f5ecb653361224d7020",
-      "sha256": "e75401b28abd89450b5ae73e44248e21a5b92fc683213f5ecb653361224d7020",
-      "adaptation": null
-    },
-    {
-      "source": "network/web/workspace20.js",
-      "destination": "assets/workspace20.js",
-      "source_sha256": "99af10f92605b8bfbe35d64b790d13ffd8de10d8f07386ad13b96fa608c5a357",
-      "sha256": "99af10f92605b8bfbe35d64b790d13ffd8de10d8f07386ad13b96fa608c5a357",
-      "adaptation": null
-    },
-    {
-      "source": "pack/docs/trailers.pdf",
-      "destination": "pack/docs/trailers.pdf",
-      "source_sha256": "a2e8c265a3493996c0f47092f8de460683e0235563abe46a01ead298eac44dae",
-      "sha256": "a2e8c265a3493996c0f47092f8de460683e0235563abe46a01ead298eac44dae",
+      "source_sha256": "d22ec504d6fb3164fcb53908f79bdf60d57b91c4d207b87ae55d31585f9541d3",
+      "sha256": "d22ec504d6fb3164fcb53908f79bdf60d57b91c4d207b87ae55d31585f9541d3",
       "adaptation": null
     },
     {
@@ -473,38 +130,325 @@
       "adaptation": null
     },
     {
+      "source": "pack/src/editor21.css",
+      "destination": "pack/src/editor21.css",
+      "source_sha256": "0c3c350edd0009ad4d00912d5c2719b03c1694a52853b6ab0e7e4054d2fec052",
+      "sha256": "0c3c350edd0009ad4d00912d5c2719b03c1694a52853b6ab0e7e4054d2fec052",
+      "adaptation": null
+    },
+    {
+      "source": "pack/src/editor21.js",
+      "destination": "pack/src/editor21.js",
+      "source_sha256": "f9b2509944f529fcd780baafe31b26290a65462eb7b85a2d2222b788d307f643",
+      "sha256": "f9b2509944f529fcd780baafe31b26290a65462eb7b85a2d2222b788d307f643",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/app.js",
+      "destination": "assets/app.js",
+      "source_sha256": "e4b4301ea31003f33f50305171fc2373d138afc2e826a8986c1bb284403bd767",
+      "sha256": "e4b4301ea31003f33f50305171fc2373d138afc2e826a8986c1bb284403bd767",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/app13.js",
+      "destination": "assets/app13.js",
+      "source_sha256": "128c4ee7a0cbb27823e3fec5bc601bad223b31ed742743cac9a9be44ca0debfc",
+      "sha256": "128c4ee7a0cbb27823e3fec5bc601bad223b31ed742743cac9a9be44ca0debfc",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/appearance.css",
+      "destination": "assets/appearance.css",
+      "source_sha256": "9048f8a13217fccaec190c8de63e4c1b7457f174383844594dd111534eccd250",
+      "sha256": "9048f8a13217fccaec190c8de63e4c1b7457f174383844594dd111534eccd250",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/appearance.js",
+      "destination": "assets/appearance.js",
+      "source_sha256": "f3a8d8e0e52478a7619f1c4316dcde27cb8fbd7816d7ad361af42bcaf855e5bb",
+      "sha256": "f3a8d8e0e52478a7619f1c4316dcde27cb8fbd7816d7ad361af42bcaf855e5bb",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/appearance_boot.js",
+      "destination": "assets/appearance_boot.js",
+      "source_sha256": "c159647b3306d0aa4a10f037e5f3983629d23768a29370e580697e107f97ec20",
+      "sha256": "c159647b3306d0aa4a10f037e5f3983629d23768a29370e580697e107f97ec20",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/assets/logo.png",
+      "destination": "assets/assets/logo.png",
+      "source_sha256": "9066b813d0039d1ed1303b0599c5249464ba2d1e125714e2b741359ac174b4b2",
+      "sha256": "9066b813d0039d1ed1303b0599c5249464ba2d1e125714e2b741359ac174b4b2",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/customer_workspace.css",
+      "destination": "assets/customer_workspace.css",
+      "source_sha256": "33133d42f3087deed8c1ecb5a7631f826eaba0bb605fb4055d507a0d6620d764",
+      "sha256": "33133d42f3087deed8c1ecb5a7631f826eaba0bb605fb4055d507a0d6620d764",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/customer_workspace.js",
+      "destination": "assets/customer_workspace.js",
+      "source_sha256": "736a361938387ca760d7f482481c6f92aeb5befb49f1f06a388da9d5bad42ac5",
+      "sha256": "736a361938387ca760d7f482481c6f92aeb5befb49f1f06a388da9d5bad42ac5",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/downloads16.js",
+      "destination": "assets/downloads16.js",
+      "source_sha256": "aaf4a171e7f1209fef53c7d87eaae2db749f852e2072a3889b95b966e23dbc95",
+      "sha256": "aaf4a171e7f1209fef53c7d87eaae2db749f852e2072a3889b95b966e23dbc95",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/index.html",
+      "destination": "index.html",
+      "source_sha256": "7ef1074bcfb2c2ce18ed3d5ed69f45f497add654e92a2ae95e65debfe9ca512b",
+      "sha256": "d4d00ab65a87dd7b5c631e1614594aa9acd3dd122290b022e48e131748411858",
+      "adaptation": "Rust bridge and separate 2.0 additions; original scripts and styles retained"
+    },
+    {
+      "source": "network/web/index13.html",
+      "destination": "assets/index13.html",
+      "source_sha256": "78f21256e3e008846753c71785adc8e2fff74eee4365449df90b581198301d8d",
+      "sha256": "78f21256e3e008846753c71785adc8e2fff74eee4365449df90b581198301d8d",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/internet166.css",
+      "destination": "assets/internet166.css",
+      "source_sha256": "b7ad0cb8b98f7e1d03aab9e91cd4f07c926c09d3c957891650611e8452240b0f",
+      "sha256": "b7ad0cb8b98f7e1d03aab9e91cd4f07c926c09d3c957891650611e8452240b0f",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/internet166.js",
+      "destination": "assets/internet166.js",
+      "source_sha256": "02a206d0ba102644a532de46f107dba536d4a9dc6ee24ff0c4f726d256c2b980",
+      "sha256": "02a206d0ba102644a532de46f107dba536d4a9dc6ee24ff0c4f726d256c2b980",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/mail163.css",
+      "destination": "assets/mail163.css",
+      "source_sha256": "89b5bc40cb6b999d0021391e5a7f76a2a7854ff530b8e5540d3078759bca77e3",
+      "sha256": "89b5bc40cb6b999d0021391e5a7f76a2a7854ff530b8e5540d3078759bca77e3",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/mail163.js",
+      "destination": "assets/mail163.js",
+      "source_sha256": "0a1b2a6d120d4419f8406a468d79b65294f5aa034bc17092983ee98047470d60",
+      "sha256": "0a1b2a6d120d4419f8406a468d79b65294f5aa034bc17092983ee98047470d60",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/mail_workspace16.css",
+      "destination": "assets/mail_workspace16.css",
+      "source_sha256": "014fccedf68cfbdb1276cd3d14f9cd5529076b0da737b9f8a6df24bf8c3824d3",
+      "sha256": "014fccedf68cfbdb1276cd3d14f9cd5529076b0da737b9f8a6df24bf8c3824d3",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/mail_workspace16.js",
+      "destination": "assets/mail_workspace16.js",
+      "source_sha256": "010789e0a7c3753e668b24c16e091d0347039b345ebdf0fc988db0028896cb3b",
+      "sha256": "010789e0a7c3753e668b24c16e091d0347039b345ebdf0fc988db0028896cb3b",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/server_access.js",
+      "destination": "assets/server_access.js",
+      "source_sha256": "722158425e41d961315c9caa347f2a050e0b3172bb68fe6373cfa27dc6ec8e18",
+      "sha256": "722158425e41d961315c9caa347f2a050e0b3172bb68fe6373cfa27dc6ec8e18",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/services14.js",
+      "destination": "assets/services14.js",
+      "source_sha256": "c7372ba751798aac684af8417cec9c7f1fef161bf855587b663e5eab6fb640cf",
+      "sha256": "c7372ba751798aac684af8417cec9c7f1fef161bf855587b663e5eab6fb640cf",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/settings_hosted.js",
+      "destination": "assets/settings_hosted.js",
+      "source_sha256": "d9dd9998b83f3f47b513b039e48d226218d146602d24e7f9ad96bd96ff7735c8",
+      "sha256": "d9dd9998b83f3f47b513b039e48d226218d146602d24e7f9ad96bd96ff7735c8",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/styles.css",
+      "destination": "assets/styles.css",
+      "source_sha256": "3cfb762382ef8377c4bdf439305ee6e53de13d054fb0594aa631bde21b993da0",
+      "sha256": "3cfb762382ef8377c4bdf439305ee6e53de13d054fb0594aa631bde21b993da0",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/styles13.css",
+      "destination": "assets/styles13.css",
+      "source_sha256": "d2c538cf4015921ce8315829c2f27275b50c2abfd26694da5dee224922c0f22a",
+      "sha256": "d2c538cf4015921ce8315829c2f27275b50c2abfd26694da5dee224922c0f22a",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/vpn16.css",
+      "destination": "assets/vpn16.css",
+      "source_sha256": "71dceeb15e6082e8b7dfb7dee47b22b33536fb0799e563f12cf3096075c9e9dd",
+      "sha256": "71dceeb15e6082e8b7dfb7dee47b22b33536fb0799e563f12cf3096075c9e9dd",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/vpn16.js",
+      "destination": "assets/vpn16.js",
+      "source_sha256": "375c1caaf3a97e604067886a2c11902f36e84789994f7230bf66a49c5b9a0774",
+      "sha256": "375c1caaf3a97e604067886a2c11902f36e84789994f7230bf66a49c5b9a0774",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace14.css",
+      "destination": "assets/workspace14.css",
+      "source_sha256": "db2221fe9d9389fa404f5e852b535450d2ebbb307489f26d42de4762c4ff4b54",
+      "sha256": "db2221fe9d9389fa404f5e852b535450d2ebbb307489f26d42de4762c4ff4b54",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace14.js",
+      "destination": "assets/workspace14.js",
+      "source_sha256": "dc281658881bcb3523755abcccc795fd6cd6dd49caf3e2b9354208baa72449ff",
+      "sha256": "dc281658881bcb3523755abcccc795fd6cd6dd49caf3e2b9354208baa72449ff",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace15.css",
+      "destination": "assets/workspace15.css",
+      "source_sha256": "fe45d6c3bf33790beb084c112449ba0679c8381b776d252542f786fccc2bef2d",
+      "sha256": "fe45d6c3bf33790beb084c112449ba0679c8381b776d252542f786fccc2bef2d",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace15.js",
+      "destination": "assets/workspace15.js",
+      "source_sha256": "98df5b8237a235c36e7437b41b2a29bc51959d36eb20cac39914ef33b393e05a",
+      "sha256": "98df5b8237a235c36e7437b41b2a29bc51959d36eb20cac39914ef33b393e05a",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace151.css",
+      "destination": "assets/workspace151.css",
+      "source_sha256": "64974b6666397d8c814ac9b6e8e7a365e0577052a264711ab033e64e8bcef7bb",
+      "sha256": "64974b6666397d8c814ac9b6e8e7a365e0577052a264711ab033e64e8bcef7bb",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace151.js",
+      "destination": "assets/workspace151.js",
+      "source_sha256": "3bde6563869e2c2cb9108b34986035604e70ef2f911bc3675400cd4648c1fdb1",
+      "sha256": "3bde6563869e2c2cb9108b34986035604e70ef2f911bc3675400cd4648c1fdb1",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace16.css",
+      "destination": "assets/workspace16.css",
+      "source_sha256": "2c30d9d2498334c0326d0208ca9723aca20db6ed91c94abdf55262ec3f3579aa",
+      "sha256": "2c30d9d2498334c0326d0208ca9723aca20db6ed91c94abdf55262ec3f3579aa",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace16.js",
+      "destination": "assets/workspace16.js",
+      "source_sha256": "a212e4d85da206d06f7d5567609aad93804e28a33145b1b6747b7b03a1d7fb12",
+      "sha256": "a212e4d85da206d06f7d5567609aad93804e28a33145b1b6747b7b03a1d7fb12",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace164.css",
+      "destination": "assets/workspace164.css",
+      "source_sha256": "969a0e4817b631cb516700c38c8eb789b88dd015148dcccb27acfe5ebdbe2704",
+      "sha256": "969a0e4817b631cb516700c38c8eb789b88dd015148dcccb27acfe5ebdbe2704",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace164.js",
+      "destination": "assets/workspace164.js",
+      "source_sha256": "b7de60b0f399ab4de226d5d8f058ffc5927e41a8a7c049da5b1b07e7b19dca13",
+      "sha256": "b7de60b0f399ab4de226d5d8f058ffc5927e41a8a7c049da5b1b07e7b19dca13",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace165.css",
+      "destination": "assets/workspace165.css",
+      "source_sha256": "970e886a85a914112f1754e08adec970ac7966ab6776f2933ebdd5baf3151a29",
+      "sha256": "970e886a85a914112f1754e08adec970ac7966ab6776f2933ebdd5baf3151a29",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace165.js",
+      "destination": "assets/workspace165.js",
+      "source_sha256": "4bae6580fef21189282025c9ff49988424561646c2442ee988b482247279c9ad",
+      "sha256": "4bae6580fef21189282025c9ff49988424561646c2442ee988b482247279c9ad",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace167.css",
+      "destination": "assets/workspace167.css",
+      "source_sha256": "3b101c9f072640c8641b2a56db9e11b3bcee41de732e1d8af8c574f1d59b9127",
+      "sha256": "3b101c9f072640c8641b2a56db9e11b3bcee41de732e1d8af8c574f1d59b9127",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace167.js",
+      "destination": "assets/workspace167.js",
+      "source_sha256": "8872831be5584314742329018a99ac5f635f39d7fd9ee44ea86f60d71529ab95",
+      "sha256": "8872831be5584314742329018a99ac5f635f39d7fd9ee44ea86f60d71529ab95",
+      "adaptation": null
+    },
+    {
+      "source": "pack/docs/trailers.pdf",
+      "destination": "pack/docs/trailers.pdf",
+      "source_sha256": "a2e8c265a3493996c0f47092f8de460683e0235563abe46a01ead298eac44dae",
+      "sha256": "a2e8c265a3493996c0f47092f8de460683e0235563abe46a01ead298eac44dae",
+      "adaptation": null
+    },
+    {
       "source": "pack/index.html",
       "destination": "pack/index.html",
-      "source_sha256": "7b6ab76422e8bba4a2de244903671690d51ba209027fd7c98b3e6a353b37bc18",
-      "sha256": "7b6ab76422e8bba4a2de244903671690d51ba209027fd7c98b3e6a353b37bc18",
+      "source_sha256": "a929ba8f50c78cfb0d5ced1ad3e2974987be4bd971befb587ae34b4c14e9bbe3",
+      "sha256": "a929ba8f50c78cfb0d5ced1ad3e2974987be4bd971befb587ae34b4c14e9bbe3",
       "adaptation": null
     },
     {
       "source": "pack/src/advanced14.css",
       "destination": "pack/src/advanced14.css",
-      "source_sha256": "635b802622b9c8a68d9c32acafcaa695093930e9f14b98dff7be7fab0141187b",
-      "sha256": "635b802622b9c8a68d9c32acafcaa695093930e9f14b98dff7be7fab0141187b",
+      "source_sha256": "7a83f44b2b304b550634738b09e7b713fd44e79bf276bb37873612e58ccbb118",
+      "sha256": "7a83f44b2b304b550634738b09e7b713fd44e79bf276bb37873612e58ccbb118",
       "adaptation": null
     },
     {
       "source": "pack/src/app.js",
       "destination": "pack/src/app.js",
-      "source_sha256": "3f37ac68714e184c38b7daa8cd7867426780169dcae0aba0438b20f6caa9b1c7",
-      "sha256": "3f37ac68714e184c38b7daa8cd7867426780169dcae0aba0438b20f6caa9b1c7",
+      "source_sha256": "634195fd4b97339787cf77bfcdbc9acac90a215346894dea9bda233cadf44c3f",
+      "sha256": "634195fd4b97339787cf77bfcdbc9acac90a215346894dea9bda233cadf44c3f",
       "adaptation": null
     },
     {
       "source": "pack/src/axles.js",
       "destination": "pack/src/axles.js",
-      "source_sha256": "3e1c2b348a843013146e261f836a4e4ec7329411416248b672916d5fbf67bd60",
-      "sha256": "3e1c2b348a843013146e261f836a4e4ec7329411416248b672916d5fbf67bd60",
+      "source_sha256": "9253e5e0fbc9926f37f8791baff8a0fed1882018b011d2a3519f7064bc1a448f",
+      "sha256": "9253e5e0fbc9926f37f8791baff8a0fed1882018b011d2a3519f7064bc1a448f",
       "adaptation": null
     },
     {
       "source": "pack/src/cargo-geometry.js",
       "destination": "pack/src/cargo-geometry.js",
-      "source_sha256": "1eb446f72e32464fd371ddf5427341dbf781958b418297d2243ded8fd7ebdacb",
-      "sha256": "1eb446f72e32464fd371ddf5427341dbf781958b418297d2243ded8fd7ebdacb",
+      "source_sha256": "d6754355b9feaef1f6cb545b2a447a0c9667211064fc43dc1fd0f9675ffe64f3",
+      "sha256": "d6754355b9feaef1f6cb545b2a447a0c9667211064fc43dc1fd0f9675ffe64f3",
       "adaptation": null
     },
     {
@@ -517,127 +461,113 @@
     {
       "source": "pack/src/catalog-data.js",
       "destination": "pack/src/catalog-data.js",
-      "source_sha256": "d3f8950db1901c308fade2a42623a7f6f49acc6318133c82b07651d112dc4be7",
-      "sha256": "d3f8950db1901c308fade2a42623a7f6f49acc6318133c82b07651d112dc4be7",
+      "source_sha256": "f9f1df73bd88b87335c2411a934ebfe4fb736744b5104a9630421a8c11648248",
+      "sha256": "f9f1df73bd88b87335c2411a934ebfe4fb736744b5104a9630421a8c11648248",
       "adaptation": null
     },
     {
       "source": "pack/src/controls14.js",
       "destination": "pack/src/controls14.js",
-      "source_sha256": "e128fba79c3939b9a2760357c37f9a4e4f57a5b0905bb8cd5ed32f5411a3399c",
-      "sha256": "e128fba79c3939b9a2760357c37f9a4e4f57a5b0905bb8cd5ed32f5411a3399c",
-      "adaptation": null
-    },
-    {
-      "source": "pack/src/editor21.css",
-      "destination": "pack/src/editor21.css",
-      "source_sha256": "0c3c350edd0009ad4d00912d5c2719b03c1694a52853b6ab0e7e4054d2fec052",
-      "sha256": "0c3c350edd0009ad4d00912d5c2719b03c1694a52853b6ab0e7e4054d2fec052",
-      "adaptation": null
-    },
-    {
-      "source": "pack/src/editor21.js",
-      "destination": "pack/src/editor21.js",
-      "source_sha256": "d77589a659d177c6eabfaf72bce12d90d62dddd1a700a00fe99d9f79dd3c1424",
-      "sha256": "d77589a659d177c6eabfaf72bce12d90d62dddd1a700a00fe99d9f79dd3c1424",
+      "source_sha256": "2e34670a4219e3de23433d6b1e97d9b7ff15b65a6316d8a5dcbe36cce2fb80d2",
+      "sha256": "2e34670a4219e3de23433d6b1e97d9b7ff15b65a6316d8a5dcbe36cce2fb80d2",
       "adaptation": null
     },
     {
       "source": "pack/src/i18n.js",
       "destination": "pack/src/i18n.js",
-      "source_sha256": "cdbabc790e40ac9acdab95973f6871dad0eda5840414c4c7fda6978ebe8194c9",
-      "sha256": "cdbabc790e40ac9acdab95973f6871dad0eda5840414c4c7fda6978ebe8194c9",
+      "source_sha256": "9f864d7b059aea9281dd5bf1b134a19f526b967bfc1c53469483df5b61978876",
+      "sha256": "9f864d7b059aea9281dd5bf1b134a19f526b967bfc1c53469483df5b61978876",
       "adaptation": null
     },
     {
       "source": "pack/src/io.js",
       "destination": "pack/src/io.js",
-      "source_sha256": "363562f20d14dbccd2995abaa69b23cc5c2b7d303acc92b931c05651d20676f0",
-      "sha256": "363562f20d14dbccd2995abaa69b23cc5c2b7d303acc92b931c05651d20676f0",
+      "source_sha256": "8917e8cc5c85ee06e030cf7b40f5c562948fd49f4bcf716d246ccf45ea8ea95c",
+      "sha256": "8917e8cc5c85ee06e030cf7b40f5c562948fd49f4bcf716d246ccf45ea8ea95c",
       "adaptation": null
     },
     {
       "source": "pack/src/loading-controls.js",
       "destination": "pack/src/loading-controls.js",
-      "source_sha256": "3f3384417237c8dcf303e9c7baf3328dc9cccd6f2ebe58474f0e82a169e799ec",
-      "sha256": "3f3384417237c8dcf303e9c7baf3328dc9cccd6f2ebe58474f0e82a169e799ec",
+      "source_sha256": "94610d856340af748815c10501e16b7df0abb1f353e0b4054de929966e1dd7bb",
+      "sha256": "94610d856340af748815c10501e16b7df0abb1f353e0b4054de929966e1dd7bb",
       "adaptation": null
     },
     {
       "source": "pack/src/models.js",
       "destination": "pack/src/models.js",
-      "source_sha256": "baaeb02e4daa73c26c67f29e559a8b02ab722d90b2746863d99af2012738068f",
-      "sha256": "baaeb02e4daa73c26c67f29e559a8b02ab722d90b2746863d99af2012738068f",
+      "source_sha256": "a6a80f8303bf423a2aa4b0d1141c8ce67194d0cfb430a08bf25bc41759fdc7a5",
+      "sha256": "a6a80f8303bf423a2aa4b0d1141c8ce67194d0cfb430a08bf25bc41759fdc7a5",
       "adaptation": null
     },
     {
       "source": "pack/src/network-plans.js",
       "destination": "pack/src/network-plans.js",
-      "source_sha256": "70a72c5f5355962e6764c7f6523d913ab0396dd887570343c98b08ef5146197b",
-      "sha256": "70a72c5f5355962e6764c7f6523d913ab0396dd887570343c98b08ef5146197b",
+      "source_sha256": "b6e710f08b0b8d11bcd8a7fb580dc75724d33eade76f2c0cfc979d06ae63cc51",
+      "sha256": "b6e710f08b0b8d11bcd8a7fb580dc75724d33eade76f2c0cfc979d06ae63cc51",
       "adaptation": null
     },
     {
       "source": "pack/src/packer.js",
       "destination": "pack/src/packer.js",
-      "source_sha256": "c1f94c6e69757d349be9cc8b5229c9d0e85fe4eec8067d015366cb911b969e24",
-      "sha256": "c1f94c6e69757d349be9cc8b5229c9d0e85fe4eec8067d015366cb911b969e24",
+      "source_sha256": "2d02974f3563fce237dad391148f15ec239f8606e42d431c317fcf3458c00933",
+      "sha256": "2d02974f3563fce237dad391148f15ec239f8606e42d431c317fcf3458c00933",
       "adaptation": null
     },
     {
       "source": "pack/src/pdf.js",
       "destination": "pack/src/pdf.js",
-      "source_sha256": "b821c4e1badab1f57a9d232441752cadcd8fd0b063c361ea0fddeb789dce899e",
-      "sha256": "b821c4e1badab1f57a9d232441752cadcd8fd0b063c361ea0fddeb789dce899e",
+      "source_sha256": "8e70ad7688fde56774784ee4dea85ad0efe1caab74d36ab4154a1dbe8d204d80",
+      "sha256": "8e70ad7688fde56774784ee4dea85ad0efe1caab74d36ab4154a1dbe8d204d80",
       "adaptation": null
     },
     {
       "source": "pack/src/planner-worker.js",
       "destination": "pack/src/planner-worker.js",
-      "source_sha256": "8a5894af6a46a2fcb5eec0dc40cd719d1c31b4fbdcc60f8ce786afde6ede1540",
-      "sha256": "8a5894af6a46a2fcb5eec0dc40cd719d1c31b4fbdcc60f8ce786afde6ede1540",
+      "source_sha256": "30efeb4e6c830ed0415bcf89753ecd45f53fcadfd477c72ae21299d001b90231",
+      "sha256": "30efeb4e6c830ed0415bcf89753ecd45f53fcadfd477c72ae21299d001b90231",
       "adaptation": null
     },
     {
       "source": "pack/src/planner14.js",
       "destination": "pack/src/planner14.js",
-      "source_sha256": "72ee61fca7f9a79f2ee4b6a62afccab04862ba14f2f674d87fadfe8387ceb281",
-      "sha256": "72ee61fca7f9a79f2ee4b6a62afccab04862ba14f2f674d87fadfe8387ceb281",
+      "source_sha256": "04ae60a43eb5dbbfa2045f41269c44c745b48fd04801f06c41f3c16b6daacc19",
+      "sha256": "04ae60a43eb5dbbfa2045f41269c44c745b48fd04801f06c41f3c16b6daacc19",
       "adaptation": null
     },
     {
       "source": "pack/src/readiness164.js",
       "destination": "pack/src/readiness164.js",
-      "source_sha256": "35950be8b28215018fd9f9da5a5958e01e5f4291ee9a995bea98da1b0cfba973",
-      "sha256": "35950be8b28215018fd9f9da5a5958e01e5f4291ee9a995bea98da1b0cfba973",
+      "source_sha256": "c1b51ab40f434df08a828f81ce20bfa57f55b5d7d36cf5b1fd496deb0688490e",
+      "sha256": "c1b51ab40f434df08a828f81ce20bfa57f55b5d7d36cf5b1fd496deb0688490e",
       "adaptation": null
     },
     {
       "source": "pack/src/running-gear.js",
       "destination": "pack/src/running-gear.js",
-      "source_sha256": "b873b967bffa9235808b97f163ea95de8c3bffabb857d2a28692eed3dc212b4c",
-      "sha256": "b873b967bffa9235808b97f163ea95de8c3bffabb857d2a28692eed3dc212b4c",
+      "source_sha256": "5c8def2149b3562d8d44e71539c5c0d9efaf247368ba4092b9367efbbc385e35",
+      "sha256": "5c8def2149b3562d8d44e71539c5c0d9efaf247368ba4092b9367efbbc385e35",
       "adaptation": null
     },
     {
       "source": "pack/src/scene.js",
       "destination": "pack/src/scene.js",
-      "source_sha256": "15cf47cb49b4f1ca8cff9b7db7bf782c172a84711f1cbd14f36b7cbcc8c792a5",
-      "sha256": "15cf47cb49b4f1ca8cff9b7db7bf782c172a84711f1cbd14f36b7cbcc8c792a5",
+      "source_sha256": "5336a8d3d6b9517bfbe3355dfa60d5aadcd3b7cca6de591080312eab87e676f7",
+      "sha256": "5336a8d3d6b9517bfbe3355dfa60d5aadcd3b7cca6de591080312eab87e676f7",
       "adaptation": null
     },
     {
       "source": "pack/src/simple15.css",
       "destination": "pack/src/simple15.css",
-      "source_sha256": "00bc872aafaed0c04a6ebb0c1ca7dee7f4130f5b377a58aaf9cc133915df20c9",
-      "sha256": "00bc872aafaed0c04a6ebb0c1ca7dee7f4130f5b377a58aaf9cc133915df20c9",
+      "source_sha256": "945dad91fc6325039e335d6e555c84d9368dd88b36c74b04ea4c860ef52330fc",
+      "sha256": "945dad91fc6325039e335d6e555c84d9368dd88b36c74b04ea4c860ef52330fc",
       "adaptation": null
     },
     {
       "source": "pack/src/simple15.js",
       "destination": "pack/src/simple15.js",
-      "source_sha256": "658c57970edcc404b60721a9da36f81421b953c8994142e94d257c40f3b7927b",
-      "sha256": "658c57970edcc404b60721a9da36f81421b953c8994142e94d257c40f3b7927b",
+      "source_sha256": "d123f873f0efb78b05cddd3f3aa6ff0bd4081c3c5eac1546978d6fd16d868938",
+      "sha256": "d123f873f0efb78b05cddd3f3aa6ff0bd4081c3c5eac1546978d6fd16d868938",
       "adaptation": null
     },
     {
@@ -650,15 +580,15 @@
     {
       "source": "pack/src/tractor-data.js",
       "destination": "pack/src/tractor-data.js",
-      "source_sha256": "5501e52f361b8ba4e0a423018cb7a3b537a03208368a9e4df1e88071f202e7e1",
-      "sha256": "5501e52f361b8ba4e0a423018cb7a3b537a03208368a9e4df1e88071f202e7e1",
+      "source_sha256": "69362ee9097326122acea0e5bbf7e4e74f956711041ca646c0ece251a7be13c7",
+      "sha256": "69362ee9097326122acea0e5bbf7e4e74f956711041ca646c0ece251a7be13c7",
       "adaptation": null
     },
     {
       "source": "pack/src/trailer-data.js",
       "destination": "pack/src/trailer-data.js",
-      "source_sha256": "a315e9e8c897cf871994c567dfcbeb74f061766b130a5c3e17b5253cf9151f9f",
-      "sha256": "a315e9e8c897cf871994c567dfcbeb74f061766b130a5c3e17b5253cf9151f9f",
+      "source_sha256": "f328a8efd7599e5173eb199895394f092b77932d64a9cf189a65cf74f48d9c0a",
+      "sha256": "f328a8efd7599e5173eb199895394f092b77932d64a9cf189a65cf74f48d9c0a",
       "adaptation": null
     },
     {
@@ -671,36 +601,99 @@
     {
       "source": "pack/src/vehicle-profile15.js",
       "destination": "pack/src/vehicle-profile15.js",
-      "source_sha256": "0dc35510a1b4ab7b93df869d96ec2602ca4e6d5006805177e209de931ea781a9",
-      "sha256": "0dc35510a1b4ab7b93df869d96ec2602ca4e6d5006805177e209de931ea781a9",
+      "source_sha256": "77496e264890776fbe232c96e27ba0233fc97e8f64177f81065916356280967f",
+      "sha256": "77496e264890776fbe232c96e27ba0233fc97e8f64177f81065916356280967f",
       "adaptation": null
     },
     {
       "source": "pack/vendor/three-LICENSE.txt",
       "destination": "pack/vendor/three-LICENSE.txt",
-      "source_sha256": "7dddf7c5b8fd10ee654db8857d75d104b5557889aa5a91fc4ca545ea7c07062f",
-      "sha256": "7dddf7c5b8fd10ee654db8857d75d104b5557889aa5a91fc4ca545ea7c07062f",
+      "source_sha256": "abe364d9a4939d4c0bae8c091c26f9e576381729f329f0d23fd428b752b71a84",
+      "sha256": "abe364d9a4939d4c0bae8c091c26f9e576381729f329f0d23fd428b752b71a84",
       "adaptation": null
     },
     {
       "source": "pack/vendor/three.min.js",
       "destination": "pack/vendor/three.min.js",
-      "source_sha256": "9274bbcec8d96168626c732b5d31c775aa8cfb7eaa0599bec0c175908a2c1ce2",
-      "sha256": "9274bbcec8d96168626c732b5d31c775aa8cfb7eaa0599bec0c175908a2c1ce2",
+      "source_sha256": "7ae04663bb431808bc025280122162029ea3a354efc5fcca8bd8f95d1a1933e9",
+      "sha256": "7ae04663bb431808bc025280122162029ea3a354efc5fcca8bd8f95d1a1933e9",
       "adaptation": null
     },
     {
       "source": "pack/vendor/xlsx-LICENSE.txt",
       "destination": "pack/vendor/xlsx-LICENSE.txt",
-      "source_sha256": "4d2a38ac35cda06a555c84074a819d413339cd3691b822cae50f8f322fe01f64",
-      "sha256": "4d2a38ac35cda06a555c84074a819d413339cd3691b822cae50f8f322fe01f64",
+      "source_sha256": "f9463066a83f512aaa2c4f5bda7514c82110ec46b703f477d112c90d33b7ed83",
+      "sha256": "f9463066a83f512aaa2c4f5bda7514c82110ec46b703f477d112c90d33b7ed83",
       "adaptation": null
     },
     {
       "source": "pack/vendor/xlsx.full.min.js",
       "destination": "pack/vendor/xlsx.full.min.js",
-      "source_sha256": "c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99",
-      "sha256": "c9506197caf809a075b6dee1da0d36fb19da7158ffe8a88e7b0c96c5d8623c99",
+      "source_sha256": "06b0589566e576e48d0da0c357c804bef26fd09f7e7e8e9fee3ee2d582a51b48",
+      "sha256": "06b0589566e576e48d0da0c357c804bef26fd09f7e7e8e9fee3ee2d582a51b48",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace20.js",
+      "destination": "assets/workspace20.js",
+      "source_sha256": "c83a20a9812faf6135430decb1adf76e4ca6158bea142dd04e88b81e948bc9ca",
+      "sha256": "c83a20a9812faf6135430decb1adf76e4ca6158bea142dd04e88b81e948bc9ca",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/workspace20.css",
+      "destination": "assets/workspace20.css",
+      "source_sha256": "e75401b28abd89450b5ae73e44248e21a5b92fc683213f5ecb653361224d7020",
+      "sha256": "e75401b28abd89450b5ae73e44248e21a5b92fc683213f5ecb653361224d7020",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/crm20.js",
+      "destination": "assets/crm20.js",
+      "source_sha256": "2b922610be57bf3602a5c379fe51e3b6dd7ac5de441912eb1a8031407e07fa74",
+      "sha256": "2b922610be57bf3602a5c379fe51e3b6dd7ac5de441912eb1a8031407e07fa74",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/crm20.css",
+      "destination": "assets/crm20.css",
+      "source_sha256": "60825af0b462c97b35bd220d0b6b469991c62c689fdb9b40e24c6c7f677d9762",
+      "sha256": "60825af0b462c97b35bd220d0b6b469991c62c689fdb9b40e24c6c7f677d9762",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/tzmap20.js",
+      "destination": "assets/tzmap20.js",
+      "source_sha256": "1c31c257f07dc1fb16f73455a628e2f65b1e914666b31f2e719807418f2cb8f4",
+      "sha256": "1c31c257f07dc1fb16f73455a628e2f65b1e914666b31f2e719807418f2cb8f4",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/russia_cities.json",
+      "destination": "assets/russia_cities.json",
+      "source_sha256": "3e1c797d870aa0a32a8fb31b4a8b3bff967b6207674b1bfb7023e44ecd12256e",
+      "sha256": "3e1c797d870aa0a32a8fb31b4a8b3bff967b6207674b1bfb7023e44ecd12256e",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/russia_tz.geo.json",
+      "destination": "assets/russia_tz.geo.json",
+      "source_sha256": "182ba305913ebcf370df09069337cc3f737cff1c5430cbb421089052ca6d2958",
+      "sha256": "182ba305913ebcf370df09069337cc3f737cff1c5430cbb421089052ca6d2958",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/d3.min.js",
+      "destination": "assets/d3.min.js",
+      "source_sha256": "912111098ea99503a6f4967361d2bbdc9dbf58cf9c678c8e27e5b02d1a07f0c1",
+      "sha256": "912111098ea99503a6f4967361d2bbdc9dbf58cf9c678c8e27e5b02d1a07f0c1",
+      "adaptation": null
+    },
+    {
+      "source": "network/web/d3-geo.min.js",
+      "destination": "assets/d3-geo.min.js",
+      "source_sha256": "1ea4c9608d0998f6468df3ab313c473bebbe81ba2c542a456b49db90e3672f89",
+      "sha256": "1ea4c9608d0998f6468df3ab313c473bebbe81ba2c542a456b49db90e3672f89",
       "adaptation": null
     }
   ]
